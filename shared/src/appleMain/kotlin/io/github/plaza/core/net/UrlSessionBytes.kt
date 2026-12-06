@@ -1,6 +1,8 @@
 package io.github.plaza.core.net
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import okio.IOException
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
@@ -8,6 +10,8 @@ import platform.Foundation.NSMutableData
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLAuthenticationChallenge
 import platform.Foundation.NSURLCredential
+import platform.Foundation.NSURLErrorCancelled
+import platform.Foundation.NSURLErrorDomain
 import platform.Foundation.NSURLRequest
 import platform.Foundation.NSURLResponse
 import platform.Foundation.NSURLSession
@@ -19,6 +23,7 @@ import platform.Foundation.NSURLSessionResponseCancel
 import platform.Foundation.NSURLSessionResponseDisposition
 import platform.Foundation.NSURLSessionTask
 import platform.Foundation.appendData
+import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.dataTaskWithURL
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
@@ -82,6 +87,33 @@ suspend fun NSURLSession.getBytes(url: String, maxBytes: Long? = null): UrlSessi
         continuation.invokeOnCancellation { task.cancel() }
         task.resume()
     }
+}
+
+/**
+ * Executes an already-built HTTP request without discarding statuses (notably 304/403) or empty
+ * bodies. Unlike [getBytes], this is a transport result, not a successful-image-only convenience.
+ * The existing session still owns cookies, TLS decisions, redirect handling and proxy credentials.
+ */
+suspend fun NSURLSession.executeBytes(request: NSURLRequest): UrlSessionBytes =
+    suspendCancellableCoroutine { continuation ->
+        val task = dataTaskWithRequest(request) { data, response, error ->
+            continuation.resumeWith(runCatching { urlSessionBytesResult(data, response, error) })
+        }
+        continuation.invokeOnCancellation { task.cancel() }
+        task.resume()
+    }
+
+internal fun urlSessionBytesResult(data: NSData?, response: NSURLResponse?, error: NSError?): UrlSessionBytes {
+    if (error != null) {
+        if (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) {
+            throw CancellationException("NSURLSession request cancelled")
+        }
+        throw IOException("NSURLSession: ${error.domain} (${error.code})")
+    }
+    val http = response as? NSHTTPURLResponse ?: throw IOException("Missing HTTP response")
+    // A 304/HEAD/204 can legitimately have no NSData. Keep an empty readable body so Coil can
+    // merge a 304 with disk, or execute its empty-response fallback when no snapshot survives.
+    return http.readAs(data ?: NSData())
 }
 
 /**
@@ -184,9 +216,10 @@ private fun NSHTTPURLResponse.readAs(data: NSData): UrlSessionBytes =
         headers =
         allHeaderFields.entries.mapNotNull { entry ->
             val name = entry.key as? String ?: return@mapNotNull null
-            val value = entry.value as? String ?: return@mapNotNull null
+            val value = entry.value?.toString() ?: return@mapNotNull null
             name to value
         },
+        statusCode = statusCode.toInt(),
     )
 
 /**
@@ -203,4 +236,5 @@ class UrlSessionBytes(
     val declaredLength: Long?,
     val mimeType: String?,
     val headers: List<Pair<String, String>> = emptyList(),
+    val statusCode: Int = 200,
 )

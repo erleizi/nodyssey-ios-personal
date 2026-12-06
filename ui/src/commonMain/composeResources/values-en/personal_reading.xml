@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_reading_density">Reading density</string>
+    <string name="personal_reading_density_hint">%1$s · List padding and paragraph spacing only</string>
+    <string name="personal_reading_density_compact">Compact</string>
+    <string name="personal_reading_density_standard">Standard</string>
+    <string name="personal_reading_density_relaxed">Relaxed</string>
+    <string name="personal_reading_line_height">Body line spacing</string>
+    <string name="personal_reading_line_height_hint">Independent of font size; 100% keeps the original spacing</string>
+    <string name="personal_reading_line_height_value">%1$d%</string>
+    <string name="personal_reading_preview">Reading should feel effortless, with room for the text to breathe.\nLine spacing does not resize text, code, images or stickers.</string>
+    <string name="personal_reading_reduce_motion">Reduce motion</string>
+    <string name="personal_reading_reduce_motion_hint">Reduce in-app transitions. When off, the system’s reduced-motion setting still applies.</string>
+</resources>

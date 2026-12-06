@@ -1,0 +1,5 @@
+<resources>
+    <string name="profile_section_more">更多功能</string>
+    <string name="profile_more_collapsed">已收起</string>
+    <string name="profile_more_expanded">已展开</string>
+</resources>

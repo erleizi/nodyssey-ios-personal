@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nodyssey.data.settings.ColorSource
+import io.github.nodyssey.data.settings.ReadingDensity
 import io.github.nodyssey.data.settings.ThemeMode
 import io.github.nodyssey.data.settings.UserSettings
 import io.github.nodyssey.di.AppContainer
@@ -43,8 +44,13 @@ import io.github.plaza.designsys.component.LocalLinkPrefetcher
 import io.github.plaza.designsys.richtext.DismissTextSelectionOnTap
 import io.github.plaza.designsys.richtext.LocalStickerSizing
 import io.github.plaza.designsys.richtext.StickerSizing
+import io.github.plaza.designsys.theme.LocalReadingPreferences
+import io.github.plaza.designsys.theme.LocalReducedMotion
 import io.github.plaza.designsys.theme.PlazaTheme
+import io.github.plaza.designsys.theme.ReadingPreferences
+import io.github.plaza.designsys.theme.resolveReducedMotion
 import kotlinx.coroutines.launch
+import io.github.plaza.designsys.theme.ReadingDensity as PlazaReadingDensity
 
 /**
  * Everything the app draws, from the theme down.
@@ -178,6 +184,11 @@ internal fun NodysseyChrome(
     // the store has not answered yet would reset the language `attachBaseContext` already applied,
     // and flash the device's language on every cold start — the same reason `ApplyAppLanguage`
     // above takes the nullable.
+    val reducedMotion = resolveReducedMotion(
+        system = rememberReducedMotionEnabled(),
+        app = settings.reduceMotion,
+        eink = settings.einkMode,
+    )
     ProvideAppLanguage(storedSettings?.appLanguage) {
         PlazaTheme(
             darkTheme = darkTheme,
@@ -194,11 +205,9 @@ internal fun NodysseyChrome(
             // 单手模式 reaches the twenty-odd screens that carry a `OneHandTopAppBar` through a
             // composition local, so none of them has to be told about the setting.
             oneHandMode = settings.oneHandMode,
-            // Two questions with one answer. The OS's remove-animations setting is not an in-app
-            // one — whoever asked the system for no motion asked every app — and 墨水屏模式 is not an
-            // accessibility setting, but on electronic paper every frame is a physical refresh, so
-            // both want the same snapped motion scheme.
-            reducedMotion = rememberReducedMotionEnabled() || settings.einkMode,
+            // Every request for stillness wins independently. In-app off never cancels the OS,
+            // and the app preference does not change the colour/theme like e-ink does.
+            reducedMotion = reducedMotion,
             einkMode = settings.einkMode,
         ) {
             // Inside the theme on purpose: the system bar icons follow the answer PlazaTheme was just
@@ -223,7 +232,19 @@ internal fun NodysseyChrome(
             // 测评对比's basket rides here for the reason 测评报告 does: a report turns up wherever a
             // post body does, and the card is what adds to it.
             val reportCompareBasket = rememberReportCompareBasket(container.reportCompareStore)
+            val readingPreferences = remember(settings.readingDensity, settings.bodyLineHeight) {
+                ReadingPreferences(
+                    density = when (settings.readingDensity) {
+                        ReadingDensity.COMPACT -> PlazaReadingDensity.COMPACT
+                        ReadingDensity.STANDARD -> PlazaReadingDensity.STANDARD
+                        ReadingDensity.RELAXED -> PlazaReadingDensity.RELAXED
+                    },
+                    bodyLineHeight = settings.bodyLineHeight,
+                )
+            }
             CompositionLocalProvider(
+                LocalReadingPreferences provides readingPreferences,
+                LocalReducedMotion provides reducedMotion,
                 LocalUriHandler provides browserLinks.uriHandler,
                 LocalLinkPrefetcher provides browserLinks.prefetcher,
                 LocalReportFormat provides settings.reportFormat,

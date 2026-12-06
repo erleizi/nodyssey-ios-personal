@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -44,8 +46,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +59,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -96,8 +102,10 @@ import io.github.nodyssey.ui.resources.profile_level
 import io.github.nodyssey.ui.resources.profile_level_unknown
 import io.github.nodyssey.ui.resources.profile_member_since
 import io.github.nodyssey.ui.resources.profile_member_uid
-import io.github.nodyssey.ui.resources.profile_section_community
+import io.github.nodyssey.ui.resources.profile_more_collapsed
+import io.github.nodyssey.ui.resources.profile_more_expanded
 import io.github.nodyssey.ui.resources.profile_section_content
+import io.github.nodyssey.ui.resources.profile_section_more
 import io.github.nodyssey.ui.resources.profile_section_settings
 import io.github.nodyssey.ui.resources.profile_session_active
 import io.github.nodyssey.ui.resources.profile_sign_in
@@ -212,19 +220,9 @@ internal fun RefreshOnReturnToForeground(onForeground: () -> Unit) {
 }
 
 /**
- * 我的 — artboards 2b (signed in) and 9f (signed out).
- *
- * A directory, not a menu: the account sits on one card at the top — who, how much, how far to the
- * next level — and the twenty-one things it can reach are laid out below as four cards of icons, one
- * tap each. The six-row list this once replaced sent half of them through an intermediate page, and
- * the hop was the whole cost of finding anything.
- *
- * The four groups are no longer headed. 2b separates them by the gap between cards alone, and a
- * heading over each would say "内容 / 资产 / 社区 / 设置" about tiles whose own labels already say it.
- *
- * Two tiles an older board drew are still not here. 草稿箱 and 离线下载 name features the app does not
- * have: there is one draft, restored by the composer itself, and offline copies are a switch inside
- * 收藏. Drawing a tile for either would promise a screen that does not exist.
+ * Personal layout: keep reading, account and blocking controls directly reachable. Optional
+ * community tools and advanced themes remain available in an expandable card, not deleted.
+ * Balances still open their ledgers; drafts and offline copies keep their existing entry points.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -336,7 +334,11 @@ fun ProfileScreen(
             }
             profileSections(destinations).forEach { section ->
                 item(key = section.title.key) {
-                    ProfileGridCard(section.tiles)
+                    if (section.collapsedByDefault) {
+                        CollapsibleProfileCard(section)
+                    } else {
+                        ProfileGridCard(section.tiles)
+                    }
                 }
             }
         }
@@ -623,10 +625,10 @@ private fun AttendanceBanner(
     }
 }
 
-/** One group of tiles; [title] names it for the lazy key, not on screen. */
 private data class ProfileSection(
     val title: StringResource,
     val tiles: List<ProfileTile>,
+    val collapsedByDefault: Boolean = false,
 )
 
 private data class ProfileTile(
@@ -635,16 +637,7 @@ private data class ProfileTile(
     val onClick: () -> Unit,
 )
 
-/**
- * The three groups: 内容, 社区, 设置 — 6 + 8 + 4 = 18 tiles.
- *
- * There is no 资产 group. 鸡腿流水 and 星辰流水 are the balances on the account card above, 星辰转账 is
- * the 转账 on 星辰流水, and 邀请码 — bought with chicken, but a way into the community — is in 社区.
- *
- * 社区 carries 友站, which the older boards did not draw. It was the sixth link on 社区工具, and that
- * page is not reached from here while signed in — dropping the tile would have quietly deleted the
- * destination rather than moved it.
- */
+/** Keep every destination, but group low-frequency tools behind an explicit expander. */
 private fun profileSections(destinations: ProfileDestinations): List<ProfileSection> =
     listOf(
         ProfileSection(
@@ -657,20 +650,7 @@ private fun profileSections(destinations: ProfileDestinations): List<ProfileSect
                 ProfileTile(Res.string.profile_tile_history, PlazaIcons.History, destinations.history),
                 ProfileTile(Res.string.profile_tile_following, Icons.Default.Person, destinations.following),
                 ProfileTile(Res.string.profile_tile_followers, PlazaIcons.Group, destinations.followers),
-            ),
-        ),
-        ProfileSection(
-            title = Res.string.profile_section_community,
-            tiles =
-            listOf(
-                ProfileTile(Res.string.profile_tile_award, PlazaIcons.MenuBook, destinations.award),
-                ProfileTile(Res.string.profile_tile_lucky, PlazaIcons.Casino, destinations.lucky),
-                ProfileTile(Res.string.profile_tile_ruling, PlazaIcons.Gavel, destinations.ruling),
-                ProfileTile(Res.string.profile_tile_providers, Icons.Default.ShoppingCart, destinations.providers),
-                ProfileTile(Res.string.profile_tile_friends, PlazaIcons.Link, destinations.friends),
                 ProfileTile(Res.string.profile_tile_block, PlazaIcons.Block, destinations.blockList),
-                ProfileTile(Res.string.profile_tile_invite, PlazaIcons.ConfirmationNumber, destinations.invite),
-                ProfileTile(Res.string.profile_tile_about_community, PlazaIcons.Forum, destinations.aboutCommunity),
             ),
         ),
         ProfileSection(
@@ -683,8 +663,22 @@ private fun profileSections(destinations: ProfileDestinations): List<ProfileSect
                     Icons.Default.Notifications,
                     destinations.notificationSettings,
                 ),
-                ProfileTile(Res.string.profile_tile_theme, PlazaIcons.Palette, destinations.themeSettings),
                 ProfileTile(Res.string.profile_tile_about, Icons.Default.Info, destinations.about),
+            ),
+        ),
+        ProfileSection(
+            title = Res.string.profile_section_more,
+            collapsedByDefault = true,
+            tiles =
+            listOf(
+                ProfileTile(Res.string.profile_tile_award, PlazaIcons.MenuBook, destinations.award),
+                ProfileTile(Res.string.profile_tile_lucky, PlazaIcons.Casino, destinations.lucky),
+                ProfileTile(Res.string.profile_tile_ruling, PlazaIcons.Gavel, destinations.ruling),
+                ProfileTile(Res.string.profile_tile_providers, Icons.Default.ShoppingCart, destinations.providers),
+                ProfileTile(Res.string.profile_tile_friends, PlazaIcons.Link, destinations.friends),
+                ProfileTile(Res.string.profile_tile_invite, PlazaIcons.ConfirmationNumber, destinations.invite),
+                ProfileTile(Res.string.profile_tile_about_community, PlazaIcons.Forum, destinations.aboutCommunity),
+                ProfileTile(Res.string.profile_tile_theme, PlazaIcons.Palette, destinations.themeSettings),
             ),
         ),
     )
@@ -707,13 +701,38 @@ private const val PROFILE_GRID_COLUMNS = 4
 @Composable
 private fun ProfileGridCard(tiles: List<ProfileTile>) {
     LayerCard(contentPadding = PaddingValues(Spacing.xs), verticalArrangement = Arrangement.Top) {
-        Grid(
-            config = { repeat(PROFILE_GRID_COLUMNS) { column(1.fr) } },
-            modifier = Modifier.fillMaxWidth(),
+        ProfileGrid(tiles)
+    }
+}
+
+@Composable
+private fun CollapsibleProfileCard(section: ProfileSection) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val description =
+        stringResource(if (expanded) Res.string.profile_more_expanded else Res.string.profile_more_collapsed)
+    LayerCard(contentPadding = PaddingValues(Spacing.xs), verticalArrangement = Arrangement.Top) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { stateDescription = description },
         ) {
-            // A cell hands its item loose constraints; the tile fills it so the whole quarter is the target.
-            tiles.forEach { tile -> ProfileGridTile(tile, Modifier.fillMaxWidth()) }
+            Text(stringResource(section.title), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+            Icon(
+                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+            )
         }
+        if (expanded) ProfileGrid(section.tiles)
+    }
+}
+
+@Composable
+private fun ProfileGrid(tiles: List<ProfileTile>) {
+    Grid(
+        config = { repeat(PROFILE_GRID_COLUMNS) { column(1.fr) } },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        // A cell hands its item loose constraints; the tile fills it so the whole quarter is the target.
+        tiles.forEach { tile -> ProfileGridTile(tile, Modifier.fillMaxWidth()) }
     }
 }
 

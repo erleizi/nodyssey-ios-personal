@@ -37,6 +37,7 @@ import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.data.dns.DohServer
 import io.github.nodyssey.data.proxy.ProxyType
 import io.github.nodyssey.data.settings.AppLanguage
+import io.github.nodyssey.data.settings.ReadingDensity
 import io.github.nodyssey.data.settings.ReportFormat
 import io.github.nodyssey.data.settings.SettingsRepository
 import io.github.nodyssey.data.settings.ThemeMode
@@ -56,6 +57,17 @@ import io.github.nodyssey.ui.resources.keywords_summary_count
 import io.github.nodyssey.ui.resources.keywords_summary_none
 import io.github.nodyssey.ui.resources.notify_master_title
 import io.github.nodyssey.ui.resources.notify_settings_title
+import io.github.nodyssey.ui.resources.personal_reading_density
+import io.github.nodyssey.ui.resources.personal_reading_density_compact
+import io.github.nodyssey.ui.resources.personal_reading_density_hint
+import io.github.nodyssey.ui.resources.personal_reading_density_relaxed
+import io.github.nodyssey.ui.resources.personal_reading_density_standard
+import io.github.nodyssey.ui.resources.personal_reading_line_height
+import io.github.nodyssey.ui.resources.personal_reading_line_height_hint
+import io.github.nodyssey.ui.resources.personal_reading_line_height_value
+import io.github.nodyssey.ui.resources.personal_reading_preview
+import io.github.nodyssey.ui.resources.personal_reading_reduce_motion
+import io.github.nodyssey.ui.resources.personal_reading_reduce_motion_hint
 import io.github.nodyssey.ui.resources.proxy_type_http
 import io.github.nodyssey.ui.resources.proxy_type_socks
 import io.github.nodyssey.ui.resources.settings_about
@@ -172,6 +184,9 @@ fun SettingsRoute(
         onOneHandModeChange = viewModel::setOneHandMode,
         onEinkModeChange = viewModel::setEinkMode,
         onFontScaleChange = viewModel::setFontScale,
+        onReadingDensityChange = viewModel::setReadingDensity,
+        onBodyLineHeightChange = viewModel::setBodyLineHeight,
+        onReduceMotionChange = viewModel::setReduceMotion,
         onStickerUniformSizeChange = viewModel::setStickerUniformSize,
         onStickerSizeChange = viewModel::setStickerSize,
         onImagesOnWifiOnlyChange = viewModel::setImagesOnWifiOnly,
@@ -225,6 +240,9 @@ fun SettingsScreen(
     onOpenBlockKeywords: () -> Unit = {},
     onAppLanguageChange: (AppLanguage) -> Unit = {},
     onEinkModeChange: (Boolean) -> Unit = {},
+    onReadingDensityChange: (ReadingDensity) -> Unit = {},
+    onBodyLineHeightChange: (Float) -> Unit = {},
+    onReduceMotionChange: (Boolean) -> Unit = {},
     /** Null hides 识别剪贴板中的帖子: a platform where reading the clipboard costs a prompt each time. */
     onClipboardPostPromptChange: ((Boolean) -> Unit)? = null,
 ) {
@@ -235,6 +253,9 @@ fun SettingsScreen(
     // a write per frame would push a settings emission through every open post body.
     var stickerSize by remember(state.settings.stickerSize) {
         mutableFloatStateOf(state.settings.stickerSize.toFloat())
+    }
+    var lineHeight by remember(state.settings.bodyLineHeight) {
+        mutableFloatStateOf(SettingsRepository.normalizeBodyLineHeight(state.settings.bodyLineHeight))
     }
     val appBarState = rememberOneHandAppBarState()
     Scaffold(
@@ -346,11 +367,58 @@ fun SettingsScreen(
                         stringResource(Res.string.settings_text_preview),
                         style = PostBody.copy(
                             fontSize = bodyFontSize.sp,
-                            lineHeight = (bodyFontSize * PostBody.lineHeight.value / PostBody.fontSize.value).sp,
+                            lineHeight = (bodyFontSize * PostBody.lineHeight.value / PostBody.fontSize.value * lineHeight).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val densityChoices = listOf(
+                    ReadingDensity.COMPACT to stringResource(Res.string.personal_reading_density_compact),
+                    ReadingDensity.STANDARD to stringResource(Res.string.personal_reading_density_standard),
+                    ReadingDensity.RELAXED to stringResource(Res.string.personal_reading_density_relaxed),
+                )
+                SettingsMenuRow(
+                    icon = PlazaIcons.FormatListBulleted,
+                    title = stringResource(Res.string.personal_reading_density),
+                    subtitle = stringResource(
+                        Res.string.personal_reading_density_hint,
+                        densityChoices.first { it.first == state.settings.readingDensity }.second,
+                    ),
+                    choices = densityChoices,
+                    selected = state.settings.readingDensity,
+                    onSelect = onReadingDensityChange,
+                )
+                SettingsBlock(
+                    title = stringResource(Res.string.personal_reading_line_height),
+                    subtitle = stringResource(Res.string.personal_reading_line_height_hint),
+                    value = stringResource(Res.string.personal_reading_line_height_value, (lineHeight * 100).roundToInt()),
+                ) {
+                    SettingsSlider(
+                        value = lineHeight,
+                        onValueChange = { lineHeight = it },
+                        onValueChangeFinished = { onBodyLineHeightChange(lineHeight) },
+                        valueRange = SettingsRepository.MIN_BODY_LINE_HEIGHT..SettingsRepository.MAX_BODY_LINE_HEIGHT,
+                        // 85..130%, in 5% stops: nine intervals and eight interior stops.
+                        steps = 8,
+                        modifier = Modifier.testTag(BODY_LINE_HEIGHT_SLIDER_TAG),
+                    )
+                    Text(
+                        text = stringResource(Res.string.personal_reading_preview),
+                        style = PostBody.copy(
+                            fontSize = bodyFontSize.sp,
+                            lineHeight = (bodyFontSize * PostBody.lineHeight.value / PostBody.fontSize.value * lineHeight).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                GroupedRow(
+                    icon = PlazaIcons.Speed,
+                    title = stringResource(Res.string.personal_reading_reduce_motion),
+                    subtitle = stringResource(Res.string.personal_reading_reduce_motion_hint),
+                    checked = state.settings.reduceMotion,
+                    onCheckedChange = onReduceMotionChange,
+                    trailing = { GroupedListItemSwitch(checked = state.settings.reduceMotion) },
+                )
                 GroupedRow(
                     icon = PlazaIcons.Mood,
                     title = stringResource(Res.string.settings_sticker_uniform),
@@ -807,6 +875,7 @@ private val BODY_FONT_SIZE_RANGE = 14f..24f
 private const val BODY_FONT_SIZE_STEPS = 9
 private const val BASE_BODY_FONT_SIZE = 16f
 internal const val BODY_FONT_SIZE_SLIDER_TAG = "body-font-size-slider"
+internal const val BODY_LINE_HEIGHT_SLIDER_TAG = "body-line-height-slider"
 
 private fun fontScaleToBodySize(fontScale: Float): Float =
     (fontScale * BASE_BODY_FONT_SIZE)

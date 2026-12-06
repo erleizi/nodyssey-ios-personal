@@ -201,7 +201,7 @@ private fun threadOpenTransition(nav: StackEntryScope) =
         NavDisplay.predictivePopTransitionSpec { _ -> nav.fadeOrCut() }
 
 /**
- * The fade, or nothing at all on electronic paper.
+ * The fade, or nothing when the system, app or e-ink mode requests reduced motion.
  *
  * These two destinations carry their own transition, which means they override the cut `NavDisplay`
  * is given for 墨水屏模式 — an entry's metadata wins over the display's default. Read inside the spec
@@ -209,7 +209,7 @@ private fun threadOpenTransition(nav: StackEntryScope) =
  * outlives any number of visits to the setting.
  */
 private fun StackEntryScope.fadeOrCut(): ContentTransform =
-    if (isEinkMode()) SNAP_CONTENT_TRANSFORM else fadeIn() togetherWith fadeOut()
+    if (isReducedMotion()) SNAP_CONTENT_TRANSFORM else fadeIn() togetherWith fadeOut()
 
 private fun imageViewerKeyFor(urls: List<String>, url: String): ImageViewerKey =
     ImageViewerKey(urls = urls, index = urls.indexOf(url).coerceAtLeast(0))

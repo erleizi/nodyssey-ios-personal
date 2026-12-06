@@ -11,12 +11,22 @@ import coil3.network.NetworkResponse
 import coil3.network.NetworkResponseBody
 import coil3.network.cachecontrol.CacheControlCacheStrategy
 import io.github.nodyssey.core.NodeSeekSite
-import io.github.plaza.core.net.getBytes
-import io.github.plaza.core.toByteArray
+import io.github.plaza.core.net.NSDataSource
+import io.github.plaza.core.net.executeBytes
+import io.github.plaza.core.net.imageUrlRequest
+import io.github.plaza.core.toNSData
 import io.github.plaza.designsys.image.LongLivedImageCacheStrategy
+import io.github.plaza.designsys.image.WifiOnlyImagePolicy
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import okio.Buffer
 import okio.Path.Companion.toPath
+import okio.buffer
 import platform.Foundation.NSURLSession
+import kotlin.time.Clock
 
 /**
  * The app's image loader, built on the app's own session.
@@ -31,17 +41,26 @@ import platform.Foundation.NSURLSession
  * four methods' worth of surface over "send a request, read a body" — small enough that satisfying it
  * from `NSURLSession` is cheaper than adding an HTTP client to the repository to satisfy it for us.
  */
+internal fun nodysseyImageLoader(context: PlatformContext, container: IosAppContainer): ImageLoader =
+    nodysseyImageLoader(
+        context,
+        container.settingsRepository.settings.map { it.imagesOnWifiOnly }.distinctUntilChanged(),
+    ) { container.urlSession }
+
 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
 internal fun nodysseyImageLoader(
     context: PlatformContext,
+    imagesOnWifiOnly: Flow<Boolean>,
     session: () -> NSURLSession,
-): ImageLoader =
-    ImageLoader
+): ImageLoader {
+    val policy = WifiOnlyImagePolicy(imagesOnWifiOnly, ImageNetworkMonitor::hasUnmeteredNetwork)
+    return ImageLoader
         .Builder(context)
         .components {
+            add(policy)
             add(
                 NetworkFetcher.Factory(
-                    networkClient = { UrlSessionNetworkClient(session) },
+                    networkClient = { UrlSessionNetworkClient(session, policy) },
                     // Not the default one, and `NodysseyApp.kt` in `:app` gives the argument at
                     // length: Coil's default strategy hands back the cached response whenever there
                     // is one and never asks the server about it. That is invisible for an attachment
@@ -51,9 +70,11 @@ internal fun nodysseyImageLoader(
                     // of that argument — see [LongLivedImageCacheStrategy], which is where the cost
                     // of honouring the site's own four hours to the letter is written down.
                     cacheStrategy = {
-                        LongLivedImageCacheStrategy(
-                            delegate = CacheControlCacheStrategy(),
-                            isLongLived = NodeSeekSite::isAvatarUrl,
+                        policy.cacheStrategy(
+                            LongLivedImageCacheStrategy(
+                                delegate = CacheControlCacheStrategy(),
+                                isLongLived = NodeSeekSite::isAvatarUrl,
+                            ),
                         )
                     },
                 ),
@@ -80,50 +101,48 @@ internal fun nodysseyImageLoader(
                 .build()
         }
         .build()
+}
 
-/**
- * [NetworkClient] over `NSURLSession`.
- *
- * The whole body is read into memory before it is handed on, which is what [getBytes] does and what
- * this platform's session API offers without writing a delegate: `dataTaskWithURL` completes with an
- * `NSData`, not with a stream. For images that is the same thing Coil would do anyway — it decodes
- * from a buffered source it has fully read — and it is why the streaming shape of this interface
- * costs nothing to satisfy this way.
- *
- * A failure to reach the host comes back as a 599 rather than as an exception. Coil reads the status
- * code, and 「图片加载失败」 is one message either way; inventing an exception type here would only
- * give the layer above something else to catch.
- */
+/** [NetworkClient] on the app's session, preserving Coil's revalidation and cancellation semantics. */
 private class UrlSessionNetworkClient(
     private val session: () -> NSURLSession,
+    private val policy: WifiOnlyImagePolicy,
 ) : NetworkClient {
     override suspend fun <T> executeRequest(
         request: NetworkRequest,
         block: suspend (response: NetworkResponse) -> T,
     ): T {
-        val fetched = session().getBytes(request.url)
-        val response =
-            if (fetched == null) {
-                NetworkResponse(code = UNREACHABLE, headers = NetworkHeaders.EMPTY, body = null)
-            } else {
+        policy.checkNetworkRequest(request)
+        currentCoroutineContext().ensureActive()
+        val call = imageUrlRequest(
+            url = request.url,
+            method = request.method,
+            headers = request.headers.asMap().flatMap { (name, values) -> values.map { name to it } },
+            body = request.body?.let { body -> Buffer().also { body.writeTo(it) }.readByteArray().toNSData() },
+        )
+        val requestMillis = Clock.System.now().toEpochMilliseconds()
+        val fetched = session().executeBytes(call)
+        val responseMillis = Clock.System.now().toEpochMilliseconds()
+        val body = NetworkResponseBody(NSDataSource(fetched.data).buffer())
+        try {
+            currentCoroutineContext().ensureActive()
+            return block(
                 NetworkResponse(
-                    code = 200,
-                    // Carried through rather than dropped: these are what Coil's disk cache decides
-                    // freshness with, and a cache with no `Cache-Control` and no `ETag` never asks
-                    // the server anything again.
-                    headers =
-                    NetworkHeaders
-                        .Builder()
+                    code = fetched.statusCode,
+                    requestMillis = requestMillis,
+                    responseMillis = responseMillis,
+                    headers = NetworkHeaders.Builder()
                         .apply { fetched.headers.forEach { (name, value) -> add(name, value) } }
                         .build(),
-                    body = NetworkResponseBody(Buffer().apply { write(fetched.data.toByteArray()) }),
-                )
-            }
-        return block(response)
-    }
-
-    private companion object {
-        /** Outside the range any server can answer with, which is what makes it readable as "never got there". */
-        const val UNREACHABLE = 599
+                    body = body,
+                ),
+            )
+        } finally {
+            // Pinned Coil 3.6.3 drains this body to disk or to its own Buffer BEFORE block returns;
+            // the returned ImageSource owns that snapshot/Buffer, not this Source. The real-fetcher
+            // regression exercises disabled/absent disk cache with a genuinely closeable file Source.
+            // Keep closing here, including on cancellation and failed cache writes.
+            body.close()
+        }
     }
 }

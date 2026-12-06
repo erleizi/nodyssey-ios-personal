@@ -55,6 +55,8 @@ fun PostRichContent(
     stardustContent: (@Composable (RichNode.StardustReceive) -> Unit)? = null,
     /** Passed straight through; see [RichContent]. The message thread is the one caller that says no. */
     selectable: Boolean = true,
+    /** See [RichContent]; used only for consecutive lazy slices of the opening post. */
+    precedingNode: RichNode? = null,
 ) {
     RichContent(
         nodes = nodes,
@@ -67,6 +69,7 @@ fun PostRichContent(
         codeBlockContent = { CodeOrReport(it) },
         stardustContent = stardustContent ?: { StardustReceiveCard(it, avatarUrl = NodeSeekSite.avatarUrl(it.memberId)) },
         selectable = selectable,
+        precedingNode = precedingNode,
     )
 }
 

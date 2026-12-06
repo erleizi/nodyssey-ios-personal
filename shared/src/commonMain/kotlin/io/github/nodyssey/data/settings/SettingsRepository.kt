@@ -78,6 +78,9 @@ class SettingsRepository(
                     ?: PaletteStyle.SOFT,
                 savedThemes = decodeSavedThemes(preferences[KEY_SAVED_THEMES]),
                 fontScale = preferences[KEY_FONT_SCALE] ?: 1f,
+                readingDensity = ReadingDensity.ofName(preferences[KEY_READING_DENSITY]),
+                bodyLineHeight = normalizeBodyLineHeight(preferences[KEY_BODY_LINE_HEIGHT] ?: DEFAULT_BODY_LINE_HEIGHT),
+                reduceMotion = preferences[KEY_REDUCE_MOTION] ?: false,
                 oneHandMode = preferences[KEY_ONE_HAND_MODE] ?: true,
                 einkMode = preferences[KEY_EINK_MODE] ?: false,
                 stickerUniformSize = preferences[KEY_STICKER_UNIFORM_SIZE] ?: true,
@@ -230,6 +233,16 @@ class SettingsRepository(
 
     suspend fun setFontScale(scale: Float) =
         edit { it[KEY_FONT_SCALE] = scale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE) }
+
+    /** Reading rhythm only; never changes typography or touch target sizes. */
+    suspend fun setReadingDensity(density: ReadingDensity) = edit { it[KEY_READING_DENSITY] = density.name }
+
+    /** A multiplier of each prose style's existing line height, independent of font size. */
+    suspend fun setBodyLineHeight(multiplier: Float) =
+        edit { it[KEY_BODY_LINE_HEIGHT] = normalizeBodyLineHeight(multiplier) }
+
+    /** An additional request for stillness; cannot override the system's accessibility preference. */
+    suspend fun setReduceMotion(enabled: Boolean) = edit { it[KEY_REDUCE_MOTION] = enabled }
 
     /** 单手模式; see [UserSettings.oneHandMode] for what switching it off costs and buys. */
     suspend fun setOneHandMode(enabled: Boolean) = edit { it[KEY_ONE_HAND_MODE] = enabled }
@@ -561,6 +574,14 @@ class SettingsRepository(
         const val MIN_FONT_SCALE = 0.85f
         const val MAX_FONT_SCALE = 1.5f
 
+        const val MIN_BODY_LINE_HEIGHT = 0.85f
+        const val MAX_BODY_LINE_HEIGHT = 1.3f
+        const val DEFAULT_BODY_LINE_HEIGHT = 1f
+
+        /** Non-finite values are corrupt, not a request for the smallest or largest line. */
+        fun normalizeBodyLineHeight(value: Float): Float =
+            if (value.isFinite()) value.coerceIn(MIN_BODY_LINE_HEIGHT, MAX_BODY_LINE_HEIGHT) else DEFAULT_BODY_LINE_HEIGHT
+
         /*
          * 表情大小, in sp. The bottom of the range is the 20sp box a sticker has always had — the one
          * the body copy's 27sp line was designed around — and the top is the 90px the site's own
@@ -633,6 +654,9 @@ class SettingsRepository(
                 else -> runCatching { ColorSource.valueOf(stored) }.getOrNull()
             }
         private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
+        private val KEY_READING_DENSITY = stringPreferencesKey("reading_density")
+        private val KEY_BODY_LINE_HEIGHT = floatPreferencesKey("body_line_height")
+        private val KEY_REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
         private val KEY_ONE_HAND_MODE = booleanPreferencesKey("one_hand_mode")
         private val KEY_EINK_MODE = booleanPreferencesKey("eink_mode")
         private val KEY_STICKER_UNIFORM_SIZE = booleanPreferencesKey("sticker_uniform_size")
@@ -760,6 +784,18 @@ class SettingsRepository(
 /** Which composer's formatting strip a stored arrangement belongs to. */
 enum class ComposerSurface { POST, REPLY, MESSAGE }
 
+/** Stored independently of body size and line height. Unknown future values retain today's layout. */
+enum class ReadingDensity {
+    COMPACT,
+    STANDARD,
+    RELAXED,
+    ;
+
+    companion object {
+        fun ofName(name: String?): ReadingDensity = entries.firstOrNull { it.name == name } ?: STANDARD
+    }
+}
+
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /**
@@ -791,6 +827,12 @@ data class UserSettings(
     /** 我的主题 — hand-picked seeds the reader named and kept. Oldest first; see `saveTheme`. */
     val savedThemes: List<SavedTheme> = emptyList(),
     val fontScale: Float = 1f,
+    /** Padding and paragraph spacing only; standard preserves the existing reading layout. */
+    val readingDensity: ReadingDensity = ReadingDensity.STANDARD,
+    /** Multiplier of the existing prose line height; 1 preserves each style's current leading. */
+    val bodyLineHeight: Float = SettingsRepository.DEFAULT_BODY_LINE_HEIGHT,
+    /** ORed with the system accessibility setting and e-ink, never used to disable either. */
+    val reduceMotion: Boolean = false,
     /**
      * 单手模式 — whether a second-level screen opens with its title dropped into a band of blank
      * within the thumb's reach, which the reader then drags to whatever height suits them.

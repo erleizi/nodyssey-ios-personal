@@ -25,6 +25,7 @@ import io.github.nodyssey.model.PostSummary
 import io.github.nodyssey.model.ReactionAction
 import io.github.nodyssey.model.ThreadSnapshot
 import io.github.plaza.core.AppClock
+import io.github.plaza.core.AppDispatchers
 import io.github.plaza.core.net.SiteError
 import io.github.plaza.core.net.SiteException
 import io.github.plaza.core.runCatchingExceptCancellation
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * One row as the list renders it: the post, plus what the user has already seen of it.
@@ -372,6 +374,8 @@ class OfflineFirstPostRepository(
      * simply remembers nothing rather than remembering something invented.
      */
     private val collectedMeta: CollectedPostMetaStore? = null,
+    /** CPU snapshot assembly is independent of the collector (usually a UI scope). */
+    private val dispatchers: AppDispatchers = AppDispatchers(),
 ) : PostRepository {
     override fun feed(
         categorySlug: String?,
@@ -528,7 +532,12 @@ class OfflineFirstPostRepository(
         database.collectedPostMetaDao().clearAll()
     }
 
-    override fun thread(postId: Long): Flow<ThreadSnapshot?> = database.postDetailDao().observeThread(postId).map { it?.toSnapshot() }
+    override fun thread(postId: Long): Flow<ThreadSnapshot?> =
+        database.postDetailDao().observeThread(postId).map { cached ->
+            // Room already schedules SQL. This context protects the separate Kotlin sort and
+            // allocation of the complete cached comment slice from inheriting the UI collector.
+            withContext(dispatchers.default) { cached?.toSnapshot() }
+        }
 
     override suspend fun refreshThread(
         postId: Long,

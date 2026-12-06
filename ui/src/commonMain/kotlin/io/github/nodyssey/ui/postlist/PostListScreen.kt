@@ -149,6 +149,8 @@ import io.github.plaza.designsys.component.PrefetchAvatars
 import io.github.plaza.designsys.component.SkeletonBar
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.theme.LocalPlazaLayers
+import io.github.plaza.designsys.theme.LocalReadingPreferences
+import io.github.plaza.designsys.theme.LocalReducedMotion
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Sizes
 import io.github.plaza.designsys.theme.Spacing
@@ -274,6 +276,7 @@ fun PostListScreen(
      * and from that moment the pager sees every change as consumed and cannot start. Scrolling and
      * paging therefore cannot both happen in one gesture, whichever way the thumb curves afterwards.
      */
+    val reducedMotion by rememberUpdatedState(LocalReducedMotion.current)
     val boards = state.boards
     val selectedIndex = boards.indexOfFirst { it.slug == state.categorySlug }.coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { boards.size }
@@ -320,7 +323,9 @@ fun PostListScreen(
      * with the screen. Only a step to the immediate neighbour is animated — a tap on a distant pill
      * would otherwise fly through every board between the two, fetching each on the way past.
      */
-    LaunchedEffect(selectedIndex) { pagerState.settleOn(selectedIndex) }
+    LaunchedEffect(selectedIndex) {
+        if (reducedMotion) pagerState.scrollToPage(selectedIndex) else pagerState.settleOn(selectedIndex)
+    }
 
     val directionThresholdPx = with(LocalDensity.current) { NavigationDirectionThreshold.toPx() }
     val currentOnNavigationBarHiddenChanged by
@@ -402,15 +407,22 @@ fun PostListScreen(
      * its top with no bar — the one position from which nothing can be reached.
      */
     val scope = rememberCoroutineScope()
+    suspend fun scrollToFeedItem(index: Int) {
+        if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
+    }
     suspend fun scrollToTop() {
         navigationBarScrollConnection.reveal()
         revealTopBar()
+        if (reducedMotion) {
+            listState.scrollToItem(0)
+            return
+        }
         // Animating hundreds of rows past would take seconds and show nothing. Jumping to the last
         // screenful first costs the same gesture a fixed, short animation however deep the user is.
         if (listState.firstVisibleItemIndex > SCROLL_TO_TOP_ANIMATED_ITEMS) {
             listState.scrollToItem(SCROLL_TO_TOP_ANIMATED_ITEMS)
         }
-        listState.animateScrollToItem(0)
+        scrollToFeedItem(0)
     }
     /*
      * Which request has already been answered, remembered exactly as the board identity above is and
@@ -532,7 +544,7 @@ fun PostListScreen(
     fun goToPage(target: Int) {
         scope.launch {
             onFindPageRow(target)?.takeIf { it < posts.itemCount }?.let { index ->
-                listState.animateScrollToItem(index)
+                scrollToFeedItem(index)
                 return@launch
             }
             // Contiguity is enough to tell "read on" from "jump": the stored pages run without gaps,
@@ -540,7 +552,7 @@ fun PostListScreen(
             // other way never lands here — a stored predecessor would mean a stored target.
             val readsOn = posts.itemCount > 0 && target > FIRST_PAGE && onFindPageRow(target - 1) != null
             if (readsOn) {
-                listState.animateScrollToItem(posts.itemCount - 1)
+                scrollToFeedItem(posts.itemCount - 1)
                 val arrived =
                     withTimeoutOrNull(APPEND_WAIT_MILLIS) {
                         // itemCount is the row count Room reports, so it changes exactly when the
@@ -548,7 +560,7 @@ fun PostListScreen(
                         snapshotFlow { posts.itemCount }.mapNotNull { onFindPageRow(target) }.first()
                     }
                 if (arrived != null) {
-                    listState.animateScrollToItem(arrived)
+                    scrollToFeedItem(arrived)
                     return@launch
                 }
             }
@@ -718,7 +730,11 @@ private fun BoardFeed(
 
     // Crossfade rather than a hard swap: a skeleton that snaps to content flashes, and the
     // structure underneath is identical anyway, so there is nothing to animate but opacity.
-    Crossfade(targetState = showSkeleton, label = "feed-skeleton") { skeleton ->
+    Crossfade(
+        targetState = showSkeleton,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "feed-skeleton",
+    ) { skeleton ->
         when {
             skeleton -> FeedSkeleton()
 
@@ -1253,7 +1269,7 @@ internal fun PostRow(
     }
     LayerCard(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PostCardPadding,
         verticalArrangement = Arrangement.spacedBy(PostCardLineGap),
     ) {
@@ -1351,11 +1367,21 @@ private fun LastReply(
     }
 }
 
-/** The card's inset: 14dp at the sides and a little less below than above, where the counts sit low. */
-private val PostCardPadding = PaddingValues(start = 14.dp, end = 14.dp, top = Spacing.md, bottom = 10.dp)
+/** Only vertical whitespace changes; avatars, text and interactive targets keep their sizes. */
+private val PostCardPadding: PaddingValues
+    @Composable get() {
+        val reading = LocalReadingPreferences.current
+        return PaddingValues(
+            start = 14.dp,
+            end = 14.dp,
+            top = reading.listSpacing(Spacing.md),
+            bottom = reading.listSpacing(10.dp),
+        )
+    }
 
-/** Between the card's three lines. */
-private val PostCardLineGap = 6.dp
+/** The live card and its loading skeleton share the same rhythm. */
+private val PostCardLineGap: Dp
+    @Composable get() = LocalReadingPreferences.current.listSpacing(6.dp)
 
 /**
  * A pinned notice: one line on a tonal strip, above the cards rather than among them.

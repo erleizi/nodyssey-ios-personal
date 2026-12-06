@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_reading_density">閱讀密度</string>
+    <string name="personal_reading_density_hint">%1$s · 僅調整列表留白與正文段間距</string>
+    <string name="personal_reading_density_compact">緊湊</string>
+    <string name="personal_reading_density_standard">標準</string>
+    <string name="personal_reading_density_relaxed">寬鬆</string>
+    <string name="personal_reading_line_height">正文行距</string>
+    <string name="personal_reading_line_height_hint">獨立於字體大小，100% 保持原有行距</string>
+    <string name="personal_reading_line_height_value">%1$d%</string>
+    <string name="personal_reading_preview">閱讀應當輕鬆自在，文字之間留一點呼吸的空間。\n調整行距不改變字號，程式碼、圖片和表情保持原來的大小。</string>
+    <string name="personal_reading_reduce_motion">減少動畫</string>
+    <string name="personal_reading_reduce_motion_hint">在應用內減少過渡動畫；關閉後仍遵循系統的減弱動畫設定</string>
+</resources>

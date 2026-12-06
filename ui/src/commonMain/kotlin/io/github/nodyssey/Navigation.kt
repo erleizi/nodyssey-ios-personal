@@ -97,8 +97,8 @@ import io.github.nodyssey.ui.sticker.LocalStickerNavigation
 import io.github.nodyssey.ui.sticker.StickerNavigation
 import io.github.nodyssey.ui.sticker.StickerNotices
 import io.github.plaza.core.runCatchingExceptCancellation
-import io.github.plaza.designsys.theme.LocalEinkMode
 import io.github.plaza.designsys.theme.LocalPlazaLayers
+import io.github.plaza.designsys.theme.LocalReducedMotion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -226,7 +226,7 @@ fun MainNavigation(
     }
     val isListDetailExpanded = paneDirective.maxHorizontalPartitions > 1
     val currentListDetailExpanded by rememberUpdatedState(isListDetailExpanded)
-    val currentEinkMode by rememberUpdatedState(LocalEinkMode.current)
+    val currentReducedMotion by rememberUpdatedState(LocalReducedMotion.current)
     val listDetailSceneStrategy =
         rememberListDetailSceneStrategy<NavKey>(directive = paneDirective)
 
@@ -368,7 +368,7 @@ fun MainNavigation(
             homeReselectRequests = { homeReselectRequests },
             notificationsScrollToTopRequests = { notificationsScrollToTopRequests },
             isListDetailExpanded = { currentListDetailExpanded },
-            isEinkMode = { currentEinkMode },
+            isReducedMotion = { currentReducedMotion },
             onTabBarHiddenByScroll = { tabBarHiddenByScroll = it },
             selectTab = { currentTab = it },
             scope = scope,
@@ -574,7 +574,7 @@ fun MainNavigation(
              * header is a per-frame redraw of two moving areas, which is the most expensive shape a
              * transition can have on a panel and the one that ghosts worst.
              */
-                val eink = LocalEinkMode.current
+                val reducedMotion = LocalReducedMotion.current
                 val openNetworkCheck = remember(backStack) { { backStack.add(NetworkCheckKey) } }
                 val openReportCompare = remember(backStack) { { backStack.add(ReportCompareKey) } }
                 val stickerNavigation = remember(backStack) {
@@ -592,7 +592,7 @@ fun MainNavigation(
                 }
                 CompositionLocalProvider(
                     LocalThreadTransition provides
-                        this@SharedTransitionLayout.takeUnless { isListDetailExpanded || eink },
+                        this@SharedTransitionLayout.takeUnless { isListDetailExpanded || reducedMotion },
                     // 网络自检 from any screen's network-error state — see [LocalOpenNetworkCheck].
                     LocalOpenNetworkCheck provides { openNetworkCheck() },
                     // 测评对比 from any report card's 对比 (n), onto whichever tab the card is in.
@@ -619,11 +619,11 @@ fun MainNavigation(
                         // out rather than taken from the motion scheme — so `PlazaTheme`'s snapped scheme,
                         // which silences everything else, does not reach them. On paper a slide is the
                         // whole screen redrawing for two thirds of a second; a cut is one refresh.
-                        transitionSpec = if (eink) SNAP_TRANSITION else defaultTransitionSpec(),
+                        transitionSpec = if (reducedMotion) SNAP_TRANSITION else defaultTransitionSpec(),
                         popTransitionSpec =
-                        if (eink) SNAP_TRANSITION else defaultPopTransitionSpec(),
+                        if (reducedMotion) SNAP_TRANSITION else defaultPopTransitionSpec(),
                         predictivePopTransitionSpec =
-                        if (eink) {
+                        if (reducedMotion) {
                             { _ -> SNAP_CONTENT_TRANSFORM }
                         } else {
                             defaultPredictivePopTransitionSpec()
@@ -747,7 +747,7 @@ internal fun destinationProvider(
             homeReselectRequests = dependencies.homeReselectRequests,
             notificationsScrollToTopRequests = dependencies.notificationsScrollToTopRequests,
             isListDetailExpanded = dependencies.isListDetailExpanded,
-            isEinkMode = dependencies.isEinkMode,
+            isReducedMotion = dependencies.isReducedMotion,
             onTabBarHiddenByScroll = dependencies.onTabBarHiddenByScroll,
             openExternalUrl = dependencies.openExternalUrl,
             openWebUrl = openWebUrl,

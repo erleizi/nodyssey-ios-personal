@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -172,6 +173,7 @@ import io.github.nodyssey.ui.resources.post_edit_action
 import io.github.nodyssey.ui.resources.post_edited
 import io.github.nodyssey.ui.resources.post_edited_at
 import io.github.nodyssey.ui.resources.post_floor_actions
+import io.github.nodyssey.ui.resources.post_full_selection
 import io.github.nodyssey.ui.resources.post_link_copied
 import io.github.nodyssey.ui.resources.post_new_replies_divider
 import io.github.nodyssey.ui.resources.post_open_original
@@ -210,6 +212,7 @@ import io.github.plaza.designsys.component.BadgeChip
 import io.github.plaza.designsys.component.BadgeTone
 import io.github.plaza.designsys.component.GroupedListItem
 import io.github.plaza.designsys.component.LayerCard
+import io.github.plaza.designsys.component.LayerCardRadius
 import io.github.plaza.designsys.component.LayerPageGutter
 import io.github.plaza.designsys.component.LoadingState
 import io.github.plaza.designsys.component.MetaText
@@ -223,7 +226,10 @@ import io.github.plaza.designsys.component.TonalTag
 import io.github.plaza.designsys.component.TonalTile
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.rememberClipboardCopy
+import io.github.plaza.designsys.richtext.RichContentGroup
+import io.github.plaza.designsys.richtext.planRichContentGroups
 import io.github.plaza.designsys.theme.LocalPlazaLayers
+import io.github.plaza.designsys.theme.LocalReducedMotion
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.PostTitle
 import io.github.plaza.designsys.theme.Sizes
@@ -417,6 +423,12 @@ fun PostDetailScreen(
     shareImage: (suspend (ImageBitmap, String?) -> Boolean)? = null,
 ) {
     val listState = rememberLazyListState()
+    val bodyGroups = remember(state.body?.nodes) { planRichContentGroups(state.body?.nodes.orEmpty()) }
+    val itemLayout = remember(bodyGroups.size) { ThreadItemLayout(bodyGroups.size) }
+    val reducedMotion by rememberUpdatedState(LocalReducedMotion.current)
+    suspend fun scrollToReadingItem(index: Int) {
+        if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
+    }
     val scope = rememberCoroutineScope()
     var confirmTarget by remember { mutableStateOf<ReactionConfirm?>(null) }
 
@@ -478,9 +490,9 @@ fun PostDetailScreen(
 
     // The page the reader is looking at, not the furthest page fetched. Pages already in the list
     // are navigated by scrolling; only pages outside the loaded slice involve the network.
-    val visiblePage by remember(state.commentPages, state.body != null, state.firstLoadedPage) {
+    val visiblePage by remember(state.commentPages, itemLayout, state.firstLoadedPage) {
         derivedStateOf {
-            val commentIndex = listState.firstVisibleItemIndex - state.headerItemCount
+            val commentIndex = itemLayout.commentIndex(listState.firstVisibleItemIndex)
             if (commentIndex < 0) {
                 state.firstLoadedPage
             } else {
@@ -493,10 +505,10 @@ fun PostDetailScreen(
 
     // The topmost floor on screen, which is what makes a return exact rather than page-accurate. Null
     // above the first comment — the title and the opening post belong to no page's floors.
-    val visibleFloor by remember(state.comments, state.body != null) {
+    val visibleFloor by remember(state.comments, itemLayout) {
         derivedStateOf {
             state.comments
-                .getOrNull(listState.firstVisibleItemIndex - state.headerItemCount)
+                .getOrNull(itemLayout.commentIndex(listState.firstVisibleItemIndex))
                 ?.floor
         }
     }
@@ -512,6 +524,7 @@ fun PostDetailScreen(
     // The state as it is *now*, for the waits below: `state` is this composition's value and a
     // coroutine holding it would never see the floors it is waiting for.
     val latestState by rememberUpdatedState(state)
+    val latestItemLayout by rememberUpdatedState(itemLayout)
 
     /** Set while 到最新 is waiting for the last page it just asked for. */
     var pendingBottom by remember { mutableStateOf(false) }
@@ -528,9 +541,9 @@ fun PostDetailScreen(
      */
     fun goToPage(target: Int) {
         scope.launch {
-            val index = state.firstIndexOfPage(target)
+            val index = state.firstIndexOfPage(target, itemLayout)
             if (index != null && target in state.firstLoadedPage..state.lastLoadedPage) {
-                listState.animateScrollToItem(index)
+                scrollToReadingItem(index)
                 return@launch
             }
             val adjoins = target == state.lastLoadedPage + 1 || target == state.firstLoadedPage - 1
@@ -539,16 +552,16 @@ fun PostDetailScreen(
                 // will join are the same half-second, and ordering them the other way spends the
                 // animation before the request has left.
                 onExtendToPage(target)
-                listState.animateScrollToItem(if (target > state.lastLoadedPage) state.lastItemIndex else 0)
+                scrollToReadingItem(if (target > state.lastLoadedPage) itemLayout.lastItemIndex(state.comments.size) else 0)
                 val arrived =
                     withTimeoutOrNull(PAGE_WAIT_MILLIS) {
                         snapshotFlow {
-                            latestState.firstIndexOfPage(target)
+                            latestState.firstIndexOfPage(target, latestItemLayout)
                                 ?.takeIf { target in latestState.firstLoadedPage..latestState.lastLoadedPage }
                         }.filterNotNull().first()
                     }
                 if (arrived != null) {
-                    listState.animateScrollToItem(arrived)
+                    scrollToReadingItem(arrived)
                     return@launch
                 }
             }
@@ -567,7 +580,7 @@ fun PostDetailScreen(
     fun goToLatest() {
         val last = state.totalPages.coerceAtLeast(1)
         if (last in state.firstLoadedPage..state.lastLoadedPage) {
-            scope.launch { listState.animateScrollToItem(state.lastItemIndex) }
+            scope.launch { scrollToReadingItem(itemLayout.lastItemIndex(state.comments.size)) }
         } else {
             pendingBottom = true
             onLoadPage(last)
@@ -576,7 +589,7 @@ fun PostDetailScreen(
     LaunchedEffect(pendingBottom, state.lastLoadedPage, state.comments.size) {
         if (!pendingBottom) return@LaunchedEffect
         if (state.lastLoadedPage < state.totalPages || state.comments.isEmpty()) return@LaunchedEffect
-        listState.scrollToItem(state.lastItemIndex)
+        listState.scrollToItem(itemLayout.lastItemIndex(state.comments.size))
         pendingBottom = false
     }
 
@@ -604,7 +617,7 @@ fun PostDetailScreen(
     // Keyed on the pages themselves rather than on how many comments there are: a jump swaps one page
     // of ten floors for another page of ten floors, so a count would not change and the effect would
     // never re-run against the content it was waiting for.
-    LaunchedEffect(state.pendingScroll, state.commentPages) {
+    LaunchedEffect(state.pendingScroll, state.commentPages, itemLayout) {
         val target = state.pendingScroll ?: return@LaunchedEffect
         // The fetch has finished but the new comments may not have flowed out of Room yet; wait for
         // the emission that carries them rather than scrolling to a stale end-of-list.
@@ -618,9 +631,9 @@ fun PostDetailScreen(
         // The floor when the site named one and it is on the page; otherwise the page's own start.
         // A floor can be missing from the page it was computed for — it was deleted, or the thread
         // was renumbered under it — and landing on the right page beats not moving at all.
-        val index = target.floor?.let { state.indexOfFloor(it) }
-            ?: state.firstIndexOfPage(target.page)
-            ?: (state.headerItemCount + state.comments.size - 1).coerceAtLeast(0)
+        val index = target.floor?.let { state.indexOfFloor(it, itemLayout) }
+            ?: state.firstIndexOfPage(target.page, itemLayout)
+            ?: itemLayout.lastItemIndex(state.comments.size)
         listState.scrollToItem(index)
         onScrollHandled()
     }
@@ -761,6 +774,7 @@ fun PostDetailScreen(
                             ) {
                                 ThreadList(
                                     state = state,
+                                    bodyGroups = bodyGroups,
                                     listState = listState,
                                     bottomRoom = bottomActionsHeight,
                                     onOpenOriginalPost = openOriginalPost,
@@ -769,9 +783,9 @@ fun PostDetailScreen(
                                     onJumpToFloor = { floor ->
                                         // A quote can point anywhere in the thread, including pages nobody
                                         // has opened. Scroll when it is here, fetch its page when it is not.
-                                        val index = state.indexOfFloor(floor)
+                                        val index = state.indexOfFloor(floor, itemLayout)
                                         if (index != null) {
-                                            scope.launch { listState.animateScrollToItem(index) }
+                                            scope.launch { scrollToReadingItem(index) }
                                         } else {
                                             onJumpToFloor(floor)
                                         }
@@ -1157,6 +1171,7 @@ private val ThreadBottomBarRoom =
 @Composable
 private fun ThreadList(
     state: PostDetailUiState,
+    bodyGroups: List<RichContentGroup>,
     listState: LazyListState,
     /** What the floating controls measured to — see the property that holds it in [PostDetailScreen]. */
     bottomRoom: Dp,
@@ -1179,6 +1194,39 @@ private fun ThreadList(
     onTitleBottom: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val body = state.body
+    // The opening post is always on page 1, wherever the reader currently is.
+    val onEdit = body?.commentId
+        ?.takeIf { body.isMine }
+        ?.let { id ->
+            {
+                onEditFloor(
+                    PostEditTarget(
+                        postId = state.postId,
+                        commentId = id,
+                        page = 1,
+                        isOpeningPost = true,
+                    ),
+                )
+            }
+        }
+    var revealedHere by rememberSaveable(state.postId, body?.commentId) { mutableStateOf(false) }
+    val blocked = body != null && body.isBlocked && !state.showBlockedContent && !revealedHere
+    var fullSelection by rememberSaveable(state.postId) { mutableStateOf(false) }
+    if (fullSelection && body != null && !blocked) {
+        FullPostSelectionDialog(
+            body = body,
+            onDismiss = { fullSelection = false },
+            onLinkClick = onOpenBrowser,
+            onImageClick = onImageClick,
+            onJumpToFloor = {
+                fullSelection = false
+                onJumpToFloor(it)
+            },
+            voteContent = voteContent,
+            stardustContent = stardustContent,
+        )
+    }
     LazyColumn(
         state = listState,
         contentPadding =
@@ -1203,22 +1251,6 @@ private fun ThreadList(
          * one item's shadow falls over the other's paint.
          */
         item(key = "body") {
-            val body = state.body
-            // The opening post is always on page 1, wherever the reader currently is.
-            val onEdit = body?.commentId
-                ?.takeIf { body.isMine }
-                ?.let { id ->
-                    {
-                        onEditFloor(
-                            PostEditTarget(
-                                postId = state.postId,
-                                commentId = id,
-                                page = 1,
-                                isOpeningPost = true,
-                            ),
-                        )
-                    }
-                }
             ThreadOpeningPost(
                 title = state.title,
                 isAwarded = state.isAwarded,
@@ -1229,6 +1261,10 @@ private fun ThreadList(
                 authorLevel = state.authorLevel,
                 authorJoinedDays = state.authorJoinedDays,
                 showBlockedContent = state.showBlockedContent,
+                revealedHere = revealedHere,
+                onReveal = { revealedHere = true },
+                segmented = bodyGroups.isNotEmpty(),
+                onFullSelection = { fullSelection = true },
                 onOpenBrowser = onOpenBrowser,
                 onImageClick = onImageClick,
                 onJumpToFloor = onJumpToFloor,
@@ -1245,6 +1281,69 @@ private fun ThreadList(
                 stardustContent = stardustContent,
                 onTitleBottom = onTitleBottom,
             )
+        }
+
+        // Keys refer to the original tree, not a moving visible-window index. Blocked posts
+        // retain empty slots so floor/page anchors do not depend on a local reveal gesture.
+        bodyGroups.forEach { group ->
+            item(key = "body-block-${group.startIndex}", contentType = "body-block") {
+                if (body != null && !blocked) {
+                    Column(
+                        Modifier.fillMaxWidth().background(LocalPlazaLayers.current.card)
+                            .padding(horizontal = 14.dp)
+                            .padding(top = if (group.startIndex == 0) OpeningPostGap else 0.dp),
+                    ) {
+                        ReportOriginFloor(body.floor) {
+                            ImageActionsFrom(body.authorName, body.floor) {
+                                PostRichContent(
+                                    nodes = body.nodes.subList(group.startIndex, group.endIndex),
+                                    precedingNode = body.nodes.getOrNull(group.startIndex - 1),
+                                    onLinkClick = onOpenBrowser,
+                                    onImageClick = onImageClick,
+                                    onQuoteRefClick = { onJumpToFloor(it.floor) },
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    voteContent = voteContent,
+                                    stardustContent = stardustContent,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (bodyGroups.isNotEmpty()) {
+            item(key = "body-footer", contentType = "body-footer") {
+                if (body != null && !blocked) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(
+                                LocalPlazaLayers.current.card,
+                                RoundedCornerShape(bottomStart = LayerCardRadius, bottomEnd = LayerCardRadius),
+                            )
+                            .padding(horizontal = 14.dp)
+                            .padding(top = OpeningPostGap, bottom = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(OpeningPostGap),
+                    ) {
+                        UserSignature(
+                            nodes = body.signatureNodes,
+                            bodyStyle = MaterialTheme.typography.bodyMedium,
+                            onOpenBrowser = onOpenBrowser,
+                            onImageClick = onImageClick,
+                            onJumpToFloor = onJumpToFloor,
+                        )
+                        OpeningPostActions(
+                            reactions = body.reactions,
+                            pending = state.pendingReactionFor(body),
+                            onReact = { onReact(body, it) },
+                            collected = state.collected,
+                            collectionCount = state.collectionCount,
+                            collectPending = state.collectPending,
+                            onCollect = onCollect,
+                            onMore = { onOpenFloorActions(FloorActions(body, onReply = null, onQuote = null, onEdit)) },
+                        )
+                    }
+                }
+            }
         }
 
         if (state.hasContent) {
@@ -1549,6 +1648,10 @@ private fun ThreadOpeningPost(
     authorLevel: Int?,
     authorJoinedDays: Int?,
     showBlockedContent: Boolean,
+    revealedHere: Boolean,
+    onReveal: () -> Unit,
+    segmented: Boolean,
+    onFullSelection: () -> Unit,
     onOpenBrowser: (String) -> Unit,
     onImageClick: (String) -> Unit,
     onJumpToFloor: (String) -> Unit,
@@ -1572,7 +1675,6 @@ private fun ThreadOpeningPost(
     // arrangement exists to prevent. A blocked author is the one case where they *should* go — the
     // point of blocking is that the name and the face are not shown. The title stays: it is the
     // thread's, not the author's.
-    var revealedHere by rememberSaveable(body?.commentId) { mutableStateOf(false) }
     val blocked = body != null && body.isBlocked && !showBlockedContent && !revealedHere
     val longPress = onMore.takeUnless { blocked }
     // Read in the title's placement callback, never in composition; the card is placed first.
@@ -1583,6 +1685,11 @@ private fun ThreadOpeningPost(
             .fillMaxWidth()
             .onPlaced { card.coordinates = it }
             .floorLongPressSemantics(longPress),
+        shape = if (segmented && !blocked) {
+            RoundedCornerShape(topStart = LayerCardRadius, topEnd = LayerCardRadius)
+        } else {
+            io.github.plaza.designsys.component.LayerCardShape
+        },
         contentPadding = OpeningPostPadding,
         verticalArrangement = Arrangement.spacedBy(OpeningPostGap),
     ) {
@@ -1602,7 +1709,7 @@ private fun ThreadOpeningPost(
             modifier = Modifier.floorLongPress(longPress),
         )
         if (body != null && blocked) {
-            BlockedFloorRow(floor = body.floor, onShow = { revealedHere = true })
+            BlockedFloorRow(floor = body.floor, onShow = onReveal)
             return@LayerCard
         }
 
@@ -1658,6 +1765,12 @@ private fun ThreadOpeningPost(
             return@LayerCard
         }
 
+        if (segmented) {
+            // Lazy items cannot provide a single cross-item selection surface. This explicit
+            // mode keeps the original complete renderer, without disturbing the list's anchor.
+            TextButton(onClick = onFullSelection) { Text(stringResource(Res.string.post_full_selection)) }
+            return@LayerCard
+        }
         if (body.nodes.isEmpty()) {
             Text(
                 text = stringResource(Res.string.post_body_empty),
@@ -2790,14 +2903,6 @@ internal fun FloorLabel(floor: String) {
  */
 private const val PAGE_WAIT_MILLIS = 15_000L
 
-/**
- * Items in [ThreadList] before the first comment: the comments header, and the opening post's card
- * when there is a body. One less than before the title moved into that card, in both cases — the
- * count for a bodyless thread is exactly as it was relative to the items the list draws.
- */
-private val PostDetailUiState.headerItemCount: Int
-    get() = 1 + (if (body != null) 1 else 0)
-
 /** The floor with [commentId] among what is loaded, the opening post included. */
 private fun PostDetailUiState.contentWithId(commentId: Long?): PostContent? =
     commentId?.let { id -> body?.takeIf { it.commentId == id } ?: comments.firstOrNull { it.commentId == id } }
@@ -2805,10 +2910,6 @@ private fun PostDetailUiState.contentWithId(commentId: Long?): PostContent? =
 /** The mark in flight on [content], if any — only one floor at a time can have one. */
 private fun PostDetailUiState.pendingReactionFor(content: PostContent): ReactionAction? =
     pendingReaction?.takeIf { it.commentId == content.commentId }?.action
-
-/** The last row of the list — the newest floor when the last page is loaded. */
-private val PostDetailUiState.lastItemIndex: Int
-    get() = (headerItemCount + comments.size - 1).coerceAtLeast(0)
 
 /**
  * Whether 以下是新回复 belongs above the comment at [index]: the first loaded floor at or past
@@ -2867,10 +2968,10 @@ private fun NewRepliesDivider() {
 }
 
 /** Mirrors [ThreadList]'s item order so a quote reference can scroll to the floor it points at. */
-private fun PostDetailUiState.indexOfFloor(floor: String): Int? {
+private fun PostDetailUiState.indexOfFloor(floor: String, layout: ThreadItemLayout): Int? {
     val position = comments.indexOfFirst { it.floor == floor }
     if (position < 0) return null
-    return headerItemCount + position
+    return layout.listIndex(position)
 }
 
 /**
@@ -2881,11 +2982,11 @@ private fun PostDetailUiState.indexOfFloor(floor: String): Int? {
  * and the opening post sit above every page, and a reader who asked for page 12 asked for its floors,
  * not for the post they have already read. Page 1 keeps the whole top, which is where it begins.
  */
-private fun PostDetailUiState.firstIndexOfPage(page: Int): Int? {
-    if (page <= firstLoadedPage) return if (firstLoadedPage > 1) headerItemCount else 0
+private fun PostDetailUiState.firstIndexOfPage(page: Int, layout: ThreadItemLayout): Int? {
+    if (page <= firstLoadedPage) return if (firstLoadedPage > 1) layout.commentStartIndex else 0
     val position = commentPages.indexOfFirst { it >= page }
     if (position < 0) return null
-    return headerItemCount + position
+    return layout.listIndex(position)
 }
 
 /**

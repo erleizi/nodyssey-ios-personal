@@ -1,0 +1,5 @@
+<resources>
+    <string name="profile_section_more">More features</string>
+    <string name="profile_more_collapsed">Collapsed</string>
+    <string name="profile_more_expanded">Expanded</string>
+</resources>

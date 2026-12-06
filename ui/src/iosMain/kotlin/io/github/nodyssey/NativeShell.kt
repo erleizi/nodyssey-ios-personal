@@ -34,6 +34,7 @@ import io.github.nodyssey.ui.resources.about_site
 import io.github.nodyssey.ui.resources.app_name
 import io.github.nodyssey.ui.settings.rememberAppLinkHandlingEnabled
 import io.github.nodyssey.ui.settings.rememberAppLinkSettingsLauncher
+import io.github.plaza.designsys.theme.resolveReducedMotion
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -46,6 +47,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSURL
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIGestureRecognizer
@@ -178,7 +180,7 @@ private class NativeShell(
             homeReselectRequests = { homeReselectRequests },
             notificationsScrollToTopRequests = { notificationsScrollToTopRequests },
             isListDetailExpanded = { false },
-            isEinkMode = { settings.einkMode },
+            isReducedMotion = { reducedMotion() },
             onTabBarHiddenByScroll = {},
             selectTab = { root.selectedIndex = it.ordinal.toULong() },
             scope = scope,
@@ -273,6 +275,12 @@ private class NativeShell(
         return Page(controller, owner)
     }
 
+    private fun reducedMotion(): Boolean = resolveReducedMotion(
+        system = UIAccessibilityIsReduceMotionEnabled(),
+        app = settings.reduceMotion,
+        eink = settings.einkMode,
+    )
+
     private fun sync(destination: TopLevelDestination) {
         val navigationController = navigationControllers.getValue(destination)
         // `setViewControllers` during a push or a swipe is how UIKit ends up with a bar for one
@@ -284,8 +292,9 @@ private class NativeShell(
         }
         val pages = mirrors.getValue(destination).reconcile(stacks.getValue(destination).toList()) ?: return
         val onScreen = navigationController.view.window != null
-        navigationController.setViewControllers(pages.map { it.controller }, animated = onScreen)
-        if (!onScreen) flushReleases()
+        val animated = onScreen && !reducedMotion()
+        navigationController.setViewControllers(pages.map { it.controller }, animated = animated)
+        if (!animated) flushReleases()
     }
 
     /**
@@ -293,7 +302,7 @@ private class NativeShell(
      *
      * Not at the moment it leaves: a popped page is still on screen for the length of the pop, and a
      * view model cleared under it cancels whatever it is showing. The navigation delegate calls this
-     * when the transition is over, and [sync] calls it at once for a tab that is not on screen.
+     * when the transition is over, and [sync] calls it at once when no animation was requested.
      */
     private fun flushReleases() {
         pendingRelease.forEach { it.owner.viewModelStore.clear() }
@@ -356,7 +365,7 @@ private class NativeShell(
     private fun dismissOnboarding() {
         val controller = onboarding ?: return
         onboarding = null
-        controller.dismissViewControllerAnimated(true, completion = null)
+        controller.dismissViewControllerAnimated(!reducedMotion(), completion = null)
     }
 
     private fun observeNotifications() {

@@ -33,7 +33,7 @@ internal class NavigationDependencies(
     val homeReselectRequests: () -> Int,
     val notificationsScrollToTopRequests: () -> Int,
     val isListDetailExpanded: () -> Boolean,
-    val isEinkMode: () -> Boolean,
+    val isReducedMotion: () -> Boolean,
     val onTabBarHiddenByScroll: (Boolean) -> Unit,
     /** Brings a tab to the front. The host owns which tab is current, so it owns the switch too. */
     val selectTab: (TopLevelDestination) -> Unit,
@@ -80,11 +80,10 @@ internal class StackEntryScope(
     val notificationsScrollToTopRequests: () -> Int,
     val isListDetailExpanded: () -> Boolean,
     /**
-     * 墨水屏模式, read through a lambda for the reason [isListDetailExpanded] is: the entry provider
-     * beside this scope is built once and kept, so a value captured here would be whatever the
-     * setting was at that moment, forever.
+     * Final reduced-motion preference, read through a lambda for the reason [isListDetailExpanded]
+     * is: the entry provider is built once, but system and app settings can change at any time.
      */
-    val isEinkMode: () -> Boolean,
+    val isReducedMotion: () -> Boolean,
     val onTabBarHiddenByScroll: (Boolean) -> Unit,
     /** A browser link — Custom Tab or the system browser, per the user's setting. */
     val openExternalUrl: (String) -> Unit,

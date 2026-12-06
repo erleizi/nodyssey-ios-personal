@@ -19,6 +19,7 @@ import io.github.nodyssey.data.proxy.ProxyType
 import io.github.nodyssey.data.proxy.routes
 import io.github.nodyssey.data.session.SessionRepository
 import io.github.nodyssey.data.settings.AppLanguage
+import io.github.nodyssey.data.settings.ReadingDensity
 import io.github.nodyssey.data.settings.ReportFormat
 import io.github.nodyssey.data.settings.SettingsRepository
 import io.github.nodyssey.data.settings.ThemeMode
@@ -144,6 +145,18 @@ class SettingsViewModel(
 
     fun setFontScale(value: Float) {
         viewModelScope.launch { settings.setFontScale(value) }
+    }
+
+    fun setReadingDensity(value: ReadingDensity) {
+        viewModelScope.launch { settings.setReadingDensity(value) }
+    }
+
+    fun setBodyLineHeight(value: Float) {
+        viewModelScope.launch { settings.setBodyLineHeight(value) }
+    }
+
+    fun setReduceMotion(value: Boolean) {
+        viewModelScope.launch { settings.setReduceMotion(value) }
     }
 
     fun setStickerUniformSize(value: Boolean) {

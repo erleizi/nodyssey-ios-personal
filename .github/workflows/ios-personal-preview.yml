@@ -52,13 +52,40 @@ jobs:
       - name: Check source formatting and run common regression tests
         run: ./gradlew spotlessCheck :shared:jvmTest :shared:macosArm64Test
 
-      - name: Run native sign-in host regressions
+      - name: Check reading and image policy regressions
+        run: >-
+          ./gradlew :designsys:jvmTest
+          --tests '*ReadingPreferencesTest'
+          --tests '*RichContentGroupsTest'
+          --tests '*ImageCacheOnlyRequestTest'
+          --tests '*WifiOnlyImagePolicyTest'
+
+      - name: Check persistent reading settings and snapshot dispatcher
+        run: >-
+          ./gradlew :shared:testAndroidHostTest
+          --tests '*PersonalReadingSettingsTest'
+          --tests '*ThreadSnapshotDispatcherTest'
+          --tests '*PostDetailCacheTest'
+          --tests '*PostReactionTest'
+          --tests '*PostCollectionTest'
+          --tests '*OfflineReadFallbackTest'
+          --tests '*ReadHistoryTest'
+          --tests '*SettingsHistoryMigrationTest'
+          --tests '*EinkModeSettingTest'
+
+      - name: Run sign-in and personal reading host regressions
         run: >-
           ./gradlew :ui:testAndroidHostTest
           --tests '*SignInViewModelTest'
           --tests '*SignInScreenTest'
           --tests '*TurnstileNavigationPolicyTest'
           --tests '*TurnstileDocumentTest'
+          --tests '*LongPostReadingTest'
+          --tests '*ThreadItemLayoutTest'
+          --tests '*PersonalReadingControlsTest'
+          --tests '*PersonalProfileMenuTest'
+          --tests '*ProfileScreenTest'
+          --tests '*PostListScreenTest'
 
       - name: Build unsigned release archive
         shell: bash
@@ -129,6 +156,8 @@ jobs:
             shared/build/test-results/
             ui/build/reports/tests/
             ui/build/test-results/
+            designsys/build/reports/tests/
+            designsys/build/test-results/
             ${{ runner.temp }}/nodyssey-ios-build.log
           if-no-files-found: ignore
           retention-days: 3

@@ -130,6 +130,7 @@ import io.github.plaza.designsys.resources.richtext_sticker_fallback
 import io.github.plaza.designsys.theme.CodeStyle
 import io.github.plaza.designsys.theme.LocalEinkMode
 import io.github.plaza.designsys.theme.LocalPlazaLayers
+import io.github.plaza.designsys.theme.LocalReadingPreferences
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.PostBody
 import io.github.plaza.designsys.theme.Sizes
@@ -221,10 +222,13 @@ fun RichContent(
      * bubbles while the plain ones did nothing was exactly the asymmetry that menu exists to end.
      */
     selectable: Boolean = true,
+    /** Previous top-level block when this is a lazy slice; preserves rhythm across item boundaries. */
+    precedingNode: RichNode? = null,
 ) {
     // Reading upgrades happen here, at the display seam, so the same styles stay safe to reuse in
     // editors — see `TextStyle.asProse` for why an editor must never inherit them.
-    val prose = remember(textStyle) { textStyle.asProse() }
+    val reading = LocalReadingPreferences.current
+    val prose = remember(textStyle, reading) { reading.proseStyle(textStyle).asProse() }
     val blocks: @Composable (Modifier) -> Unit = { blockModifier ->
         RichBlockColumn(
             nodes = nodes,
@@ -236,6 +240,7 @@ fun RichContent(
             codeBlockContent = codeBlockContent,
             stardustContent = stardustContent,
             modifier = blockModifier,
+            precedingNode = precedingNode,
         )
     }
     // The container is what a selection needs, so it goes away entirely rather than being told to
@@ -267,7 +272,9 @@ private fun RichBlockColumn(
     codeBlockContent: @Composable (RichNode.CodeBlock) -> Unit,
     stardustContent: @Composable (RichNode.StardustReceive) -> Unit,
     modifier: Modifier = Modifier,
+    precedingNode: RichNode? = null,
 ) {
+    val reading = LocalReadingPreferences.current
     // Consecutive images are one unit, not a stack of blocks. A run of badges — the `runs` and
     // `license` shields at the top of half the script posts here — is written as images side by
     // side, and giving each its own row read as a column of banners where the site shows one line
@@ -287,7 +294,8 @@ private fun RichBlockColumn(
         }
     Column(modifier = modifier) {
         units.forEachIndexed { index, unit ->
-            if (index > 0) Spacer(Modifier.height(blockSpacing(units[index - 1].last(), unit.first())))
+            val previous = if (index > 0) units[index - 1].last() else precedingNode
+            if (previous != null) Spacer(Modifier.height(reading.paragraphSpacing(blockSpacing(previous, unit.first()))))
             val images = unit.filterIsInstance<RichNode.BlockImage>()
             if (images.size > 1) {
                 ImageFlow(images = images, onImageClick = onImageClick, onLinkClick = onLinkClick)
