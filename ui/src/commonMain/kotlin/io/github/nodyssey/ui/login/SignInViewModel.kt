@@ -87,12 +87,22 @@ class SignInViewModel(
     /**
      * There is no widget — a platform with no web view, or a script that never arrived.
      *
-     * Distinct from [onVerificationExpired] because no amount of waiting or tapping fixes it: the
-     * block says so and 登录 stays down, which beats a button that sends a request the site is
-     * certain to refuse.
+     * Distinct from [onVerificationExpired]: the block offers an explicit retry and web sign-in,
+     * while 登录 stays down rather than sending a request the site is certain to refuse.
      */
     fun onVerificationUnavailable() =
         _uiState.update { it.copy(verification = VerificationState.NotWired) }
+
+    /** Remount a failed widget without submitting credentials or discarding the user's fields. */
+    fun retryVerification() =
+        _uiState.update {
+            when {
+                it.isSubmitting -> it
+                it.step != SignInStep.Credentials -> it
+                it.verification !is VerificationState.NotWired -> it
+                else -> it.copy(verification = VerificationState.Pending)
+            }
+        }
 
     fun submitCredentials() {
         if (submitJob?.isActive == true) return

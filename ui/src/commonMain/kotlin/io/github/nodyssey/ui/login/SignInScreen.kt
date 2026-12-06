@@ -65,6 +65,7 @@ import io.github.nodyssey.ui.common.SiteErrorSnackbar
 import io.github.nodyssey.ui.common.siteName
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.action_close
+import io.github.nodyssey.ui.resources.action_retry
 import io.github.nodyssey.ui.resources.sign_in_account
 import io.github.nodyssey.ui.resources.sign_in_forgot
 import io.github.nodyssey.ui.resources.sign_in_one_tap
@@ -88,6 +89,7 @@ import io.github.nodyssey.ui.resources.sign_in_verify_brand
 import io.github.nodyssey.ui.resources.sign_in_verify_expired
 import io.github.nodyssey.ui.resources.sign_in_verify_not_required
 import io.github.nodyssey.ui.resources.sign_in_verify_not_wired
+import io.github.nodyssey.ui.resources.sign_in_verify_pending
 import io.github.plaza.core.net.UserAgent
 import io.github.plaza.designsys.component.InlineBanner
 import io.github.plaza.designsys.component.LayerCard
@@ -202,6 +204,7 @@ fun SignInRoute(
                 onOpenSiteSignInPage = onOpenSiteSignInPage,
                 onUseWebSignIn = onUseWebSignIn,
                 onOneTapSignIn = onOneTapSignIn,
+                onRetryVerification = viewModel::retryVerification,
                 modifier = modifier,
                 turnstile = {
                     TurnstileWidget(
@@ -273,6 +276,7 @@ fun SignInScreen(
      * its 未接入 line instead of an empty box.
      */
     turnstile: @Composable () -> Unit = {},
+    onRetryVerification: () -> Unit = {},
 ) {
     val oneTap = ActiveSite.current.oneTapSignIn
     Scaffold(
@@ -388,7 +392,7 @@ fun SignInScreen(
                 modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
             )
 
-            VerificationBlock(state.verification, turnstile)
+            VerificationBlock(state.verification, turnstile, onRetryVerification)
 
             // Filled when it is the one way in, outlined under a one-tap card (10c), where the
             // card's button is the primary one on the screen and two filled pills would compete.
@@ -516,16 +520,29 @@ private fun PasswordSupport(state: SignInUiState, onForgotPassword: () -> Unit) 
  * the screen needs a fresh token from it.
  */
 @Composable
-private fun VerificationBlock(verification: VerificationState, turnstile: @Composable () -> Unit) {
+private fun VerificationBlock(
+    verification: VerificationState,
+    turnstile: @Composable () -> Unit,
+    onRetryVerification: () -> Unit,
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (verification is VerificationState.NotWired) {
             VerificationNotice(Icons.Default.Info, stringResource(Res.string.sign_in_verify_not_wired))
+            TextButton(onClick = onRetryVerification) {
+                Text(stringResource(Res.string.action_retry))
+            }
         } else {
             turnstile()
             when (verification) {
+                VerificationState.Pending ->
+                    VerificationNotice(
+                        Icons.Default.Info,
+                        stringResource(Res.string.sign_in_verify_pending),
+                    )
+
                 VerificationState.Expired ->
                     VerificationNotice(
                         Icons.Default.Refresh,
@@ -538,8 +555,7 @@ private fun VerificationBlock(verification: VerificationState, turnstile: @Compo
                         stringResource(Res.string.sign_in_verify_not_required),
                     )
 
-                // 已通过 and 等待勾选 are both already drawn by the widget itself, in its own words.
-                // A line of ours underneath would be the app narrating what the user can see.
+                // 已通过 is already drawn by the widget itself; never manufacture a passed state.
                 else -> Unit
             }
         }

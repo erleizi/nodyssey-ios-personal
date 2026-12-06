@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import io.github.plaza.designsys.theme.PlazaTheme
 import org.junit.Rule
@@ -24,7 +25,7 @@ class SignInScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setContent(state: SignInUiState) {
+    private fun setContent(state: SignInUiState, onRetryVerification: () -> Unit = {}) {
         composeRule.setContent {
             PlazaTheme {
                 SignInScreen(
@@ -37,6 +38,7 @@ class SignInScreenTest {
                     onOpenSiteSignInPage = {},
                     onUseWebSignIn = {},
                     onOneTapSignIn = {},
+                    onRetryVerification = onRetryVerification,
                 )
             }
         }
@@ -47,6 +49,19 @@ class SignInScreenTest {
         setContent(SignInUiState(account = "nssk", passwordLength = 8))
 
         composeRule.onNodeWithText("登录", substring = false).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a failed widget exposes retry without enabling an unverified login`() {
+        var retries = 0
+        setContent(
+            SignInUiState(account = "nssk", passwordLength = 8, verification = VerificationState.NotWired),
+            onRetryVerification = { retries++ },
+        )
+        composeRule.onNodeWithText("重试", substring = false).performScrollTo().performClick()
+        composeRule.runOnIdle { org.junit.Assert.assertEquals(1, retries) }
+        composeRule.onNodeWithText("登录", substring = false).performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("改用网页登录", substring = false).performScrollTo().assertExists()
     }
 
     @Test

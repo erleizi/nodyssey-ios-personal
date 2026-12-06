@@ -46,8 +46,19 @@ jobs:
         with:
           cache-read-only: false
 
+      - name: Check production Turnstile loader behavior
+        run: node .github/scripts/check_turnstile_loader.mjs
+
       - name: Check source formatting and run common regression tests
         run: ./gradlew spotlessCheck :shared:jvmTest :shared:macosArm64Test
+
+      - name: Run native sign-in host regressions
+        run: >-
+          ./gradlew :ui:testAndroidHostTest
+          --tests '*SignInViewModelTest'
+          --tests '*SignInScreenTest'
+          --tests '*TurnstileNavigationPolicyTest'
+          --tests '*TurnstileDocumentTest'
 
       - name: Build unsigned release archive
         shell: bash
@@ -116,6 +127,8 @@ jobs:
           path: |
             shared/build/reports/tests/
             shared/build/test-results/
+            ui/build/reports/tests/
+            ui/build/test-results/
             ${{ runner.temp }}/nodyssey-ios-build.log
           if-no-files-found: ignore
           retention-days: 3

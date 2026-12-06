@@ -105,6 +105,43 @@ class SignInViewModelTest {
         }
 
     @Test
+    fun `retrying a failed widget preserves fields but still requires a fresh token`() =
+        runTest(dispatcher) {
+            val repository = FakeSignInRepository(jar = cookies)
+            val vm = viewModel(repository)
+            vm.accountState.typeText("nssk")
+            vm.passwordState.typeText("hunter2hunter2")
+            advanceUntilIdle()
+            vm.onVerificationUnavailable()
+            vm.retryVerification()
+            advanceUntilIdle()
+
+            assertEquals(VerificationState.Pending, vm.uiState.value.verification)
+            assertEquals("nssk", vm.accountState.text.toString())
+            assertEquals("hunter2hunter2", vm.passwordState.text.toString())
+            assertFalse(vm.uiState.value.canSubmitCredentials)
+            vm.submitCredentials()
+            advanceUntilIdle()
+            assertNull(repository.sent)
+
+            vm.onVerified("fresh-turnstile-token")
+            advanceUntilIdle()
+            vm.submitCredentials()
+            advanceUntilIdle()
+            assertEquals("fresh-turnstile-token", repository.sent?.verificationToken)
+            assertTrue(vm.uiState.value.signedIn)
+        }
+
+    @Test
+    fun `retry cannot replace a valid verification with an unverified state`() =
+        runTest(dispatcher) {
+            val vm = readyViewModel(FakeSignInRepository(jar = cookies))
+            vm.retryVerification()
+            advanceUntilIdle()
+            assertEquals(VerificationState.Passed("turnstile-token"), vm.uiState.value.verification)
+        }
+
+    @Test
     fun `the token travels with the credentials`() =
         runTest(dispatcher) {
             val repository = FakeSignInRepository(jar = cookies)

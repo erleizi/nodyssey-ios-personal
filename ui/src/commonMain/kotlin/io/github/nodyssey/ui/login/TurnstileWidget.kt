@@ -62,7 +62,16 @@ internal fun turnstileDocument(sitekey: String, darkTheme: Boolean): String {
           #w{display:flex;justify-content:center;align-items:center;min-height:65px}
         </style>
         <script>
+          var nsTurnstileRendered = false;
+          var nsTurnstileLoadTimer = setTimeout(function () {
+            nsTurnstileError('loader-timeout');
+          }, 30000);
+          function nsTurnstileError(reason) {
+            clearTimeout(nsTurnstileLoadTimer);
+            __nsBridge.post('error', String(reason || 'loader-error'));
+          }
           function nsTurnstileReady() {
+            clearTimeout(nsTurnstileLoadTimer);
             try {
               turnstile.render('#w', {
                 sitekey: '$sitekey',
@@ -70,14 +79,20 @@ internal fun turnstileDocument(sitekey: String, darkTheme: Boolean): String {
                 callback: function (t) { __nsBridge.post('token', t); },
                 'expired-callback': function () { __nsBridge.post('expired', ''); },
                 'timeout-callback': function () { __nsBridge.post('expired', ''); },
-                'error-callback': function (e) { __nsBridge.post('error', String(e || '')); }
+                'error-callback': function (e) { nsTurnstileError(e); }
               });
-            } catch (e) { __nsBridge.post('error', String(e)); }
+              nsTurnstileRendered = true;
+            } catch (e) { nsTurnstileError(e); }
           }
-          function nsTurnstileReset() { try { turnstile.reset(); } catch (e) {} }
+          function nsTurnstileReset() {
+            // Before first render there is no spent token to reset; rendering will obtain one.
+            if (!nsTurnstileRendered) return;
+            try { turnstile.reset(); } catch (e) { nsTurnstileError(e); }
+          }
         </script>
-        <script src="$TURNSTILE_SCRIPT" async defer></script>
-        </head><body><div id="w"></div></body></html>
+        </head><body><div id="w"></div>
+        <script src="$TURNSTILE_SCRIPT" onerror="nsTurnstileError('loader-error')" async defer></script>
+        </body></html>
     """.trimIndent()
 }
 

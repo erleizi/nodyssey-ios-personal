@@ -151,7 +151,7 @@
     <string name="post_body_empty">这个帖子没有正文</string>
     <string name="post_open_original">查看正文</string>
     <string name="post_comments_empty">还没有人回复</string>
-    <string name="post_comments_empty_hint">来做第一个吧——不过 v1 还是只读的</string>
+    <string name="post_comments_empty_hint">还没有回复</string>
     <string name="post_link_copied">链接已复制</string>
     <string name="post_code_copied">代码已复制</string>
     <string name="post_quote_reply">@%1$s %2$s</string>
@@ -1558,7 +1558,8 @@
 
     <string name="sign_in_verify_brand">Cloudflare Turnstile</string>
     <string name="sign_in_verify_expired">验证已过期，请重新验证</string>
-    <string name="sign_in_verify_not_wired">人机验证还没接进 App，原生登录暂时用不了</string>
+    <string name="sign_in_verify_not_wired">人机验证暂不可用，请重试或改用网页登录</string>
+    <string name="sign_in_verify_pending">请完成人机验证；若验证码持续空白，可改用网页登录</string>
     <string name="sign_in_verify_not_required">本次无需人机验证</string>
 
     <string name="sign_in_2fa_title">两步验证</string>

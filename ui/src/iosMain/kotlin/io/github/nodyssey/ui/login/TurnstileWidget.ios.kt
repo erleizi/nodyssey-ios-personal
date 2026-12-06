@@ -5,6 +5,7 @@ package io.github.nodyssey.ui.login
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -14,8 +15,11 @@ import io.github.plaza.core.net.UserAgent
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
 import platform.CoreGraphics.CGRectZero
+import platform.Foundation.NSError
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLErrorCancelled
 import platform.UIKit.UIColor
+import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
@@ -57,7 +61,7 @@ actual fun TurnstileWidget(
     val document = remember(sitekey, darkTheme) { turnstileDocument(sitekey, darkTheme) }
 
     val host =
-        remember {
+        remember(document, userAgent) {
             TurnstileHost(
                 onToken = { currentToken(it) },
                 onExpired = { currentExpired() },
@@ -71,20 +75,27 @@ actual fun TurnstileWidget(
             }
         }
 
-    // Skips the first composition: the widget fetches a token on its own when it renders, and
-    // resetting a box the user has not ticked yet would be a wasted round trip.
-    LaunchedEffect(resetSignal) {
-        if (resetSignal != 0) webView.evaluateJavaScript("nsTurnstileReset()", null)
+    // A remounted view gets its own fresh token, even if an earlier view spent tokens already.
+    val lastReset = remember(webView) { intArrayOf(resetSignal) }
+    LaunchedEffect(webView, resetSignal) {
+        if (lastReset[0] != resetSignal) {
+            lastReset[0] = resetSignal
+            webView.evaluateJavaScript("typeof nsTurnstileReset === 'function' && nsTurnstileReset()", null)
+        }
     }
 
-    UIKitView(
-        factory = { webView },
-        modifier = modifier,
-        onRelease = { view ->
-            view.stopLoading()
-            view.configuration.userContentController.removeScriptMessageHandlerForName(TURNSTILE_BRIDGE)
-        },
-    )
+    key(webView) {
+        UIKitView(
+            factory = { webView },
+            modifier = modifier,
+            onRelease = { view ->
+                host.dispose()
+                view.navigationDelegate = null
+                view.stopLoading()
+                view.configuration.userContentController.removeScriptMessageHandlerForName(TURNSTILE_BRIDGE)
+            },
+        )
+    }
 }
 
 private fun newTurnstileWebView(userAgent: UserAgent, host: TurnstileHost): WKWebView {
@@ -126,43 +137,64 @@ private class TurnstileHost(
     WKScriptMessageHandlerProtocol,
     WKNavigationDelegateProtocol {
 
-    private var hasLoaded = false
+    private val navigation = TurnstileNavigationPolicy()
+    private var active = true
+
+    fun dispose() {
+        active = false
+    }
+
+    private fun unavailable() {
+        if (!active) return
+        active = false
+        onUnavailable()
+    }
 
     override fun userContentController(
         userContentController: WKUserContentController,
         didReceiveScriptMessage: WKScriptMessage,
     ) {
-        val body = didReceiveScriptMessage.body as? Map<*, *> ?: return onUnavailable()
+        // Only our supplied top-level document may deliver verification results.
+        if (!active || !didReceiveScriptMessage.frameInfo.mainFrame) return
+        val body = didReceiveScriptMessage.body as? Map<*, *> ?: return unavailable()
         dispatchTurnstileMessage(
             kind = body["kind"] as? String ?: "",
             value = body["value"] as? String ?: "",
             onToken = onToken,
             onExpired = onExpired,
-            onUnavailable = onUnavailable,
+            onUnavailable = ::unavailable,
         )
     }
 
-    /**
-     * Exactly one main-frame load — the document that was handed in — and nothing after it.
-     *
-     * A count rather than a URL test: `loadHTMLString` navigates to the *base* URL, so "is this the
-     * document we supplied?" and "is this somewhere the page decided to go?" look identical from the
-     * request. The widget's own iframe is a subframe load and never reaches here.
-     */
+    /** One supplied main document, plus Turnstile's HTTPS and blank/srcdoc child frames. */
     override fun webView(
         webView: WKWebView,
         decidePolicyForNavigationAction: WKNavigationAction,
         decisionHandler: (WKNavigationActionPolicy) -> Unit,
     ) {
-        val first = !hasLoaded
-        hasLoaded = true
+        val target = decidePolicyForNavigationAction.request.URL
+        val allowed = active && navigation.allows(
+            isMainFrame = decidePolicyForNavigationAction.targetFrame?.mainFrame,
+            scheme = target?.scheme,
+            host = target?.host,
+            absoluteUrl = target?.absoluteString,
+        )
         decisionHandler(
-            if (first) {
+            if (allowed) {
                 WKNavigationActionPolicy.WKNavigationActionPolicyAllow
             } else {
                 WKNavigationActionPolicy.WKNavigationActionPolicyCancel
             },
         )
+    }
+
+    override fun webView(webView: WKWebView, didFailProvisionalNavigation: WKNavigation?, withError: NSError) {
+        // Policy cancellations are intentional; a real load failure needs a visible recovery path.
+        if (withError.code != NSURLErrorCancelled) unavailable()
+    }
+
+    override fun webViewWebContentProcessDidTerminate(webView: WKWebView) {
+        unavailable()
     }
 }
 
