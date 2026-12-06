@@ -128,6 +128,14 @@ data class PageMarkers(
     val rateLimit: List<String>,
     /** Left at the default unless a site fronts itself with something other than Cloudflare. */
     val challenge: List<String> = CLOUDFLARE_CHALLENGE_MARKERS,
+    /**
+     * Optional visible-text scope for level, private and login refusals only. Null preserves the
+     * legacy whole-response matching. Selectors belong to the site, never to the generic detector.
+     * HTML-route JSON remains text when parsed, so board refusals can use the same markers.
+     */
+    val accessDeniedSelector: String? = null,
+    /** User-authored and non-visible regions to remove before reading [accessDeniedSelector]. */
+    val accessDeniedExcludedSelector: String? = null,
 )
 
 /**

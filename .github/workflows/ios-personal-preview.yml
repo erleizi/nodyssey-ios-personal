@@ -1,0 +1,121 @@
+name: Personal iOS preview
+
+# Deliberately manual: pushing code never starts a potentially billable macOS job.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-personal-preview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Test and archive unsigned iOS preview
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=2
+    steps:
+      - name: Check out the requested revision
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK for KMP configuration
+        uses: android-actions/setup-android@v4
+
+      - name: Cache Kotlin Native tools
+        uses: actions/cache@v6
+        with:
+          path: ~/.konan
+          key: personal-konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: personal-konan-${{ runner.os }}-${{ runner.arch }}-
+
+      # Keep the upstream project's MIT-licensed cache implementation.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
+
+      - name: Check source formatting and run common regression tests
+        run: ./gradlew spotlessCheck :shared:jvmTest :shared:macosArm64Test
+
+      - name: Build unsigned release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          values = {}
+          for line in Path('gradle.properties').read_text().splitlines():
+              if line.startswith(('nodyssey.versionName=', 'nodyssey.versionCode=')):
+                  key, value = line.split('=', 1)
+                  values[key] = value.strip()
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('APP_VERSION=' + values['nodyssey.versionName'] + '\n')
+          Path(os.environ['RUNNER_TEMP'], 'personal-app-version').write_text(values['nodyssey.versionName'])
+          Path(os.environ['RUNNER_TEMP'], 'personal-app-build').write_text(values['nodyssey.versionCode'])
+          PY
+          xcodebuild \
+            -project iosapp/Nodyssey.xcodeproj \
+            -scheme Nodyssey \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Nodyssey.xcarchive" \
+            -resultBundlePath "$RUNNER_TEMP/Nodyssey.xcresult" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$(cat "$RUNNER_TEMP/personal-app-version")" \
+            CURRENT_PROJECT_VERSION="$(cat "$RUNNER_TEMP/personal-app-build")" \
+            2>&1 | tee "$RUNNER_TEMP/nodyssey-ios-build.log"
+
+      - name: Package and verify IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Nodyssey.xcarchive/Products/Applications/Nodyssey.app"
+          test -d "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = io.github.nodyssey
+          mkdir -p "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/personal-output"
+          cp -R "$app" "$RUNNER_TEMP/Payload/"
+          name="nodyssey-${APP_VERSION}-personal-${GITHUB_SHA:0:7}.ipa"
+          (cd "$RUNNER_TEMP" && zip -qry "personal-output/$name" Payload)
+          unzip -t "$RUNNER_TEMP/personal-output/$name"
+          (cd "$RUNNER_TEMP/personal-output" && shasum -a 256 "$name" > SHA256SUMS.txt)
+          printf 'Source commit: %s\nUnsigned personal preview. Requires LC or your own signing.\n' "$GITHUB_SHA" > "$RUNNER_TEMP/personal-output/BUILD-INFO.txt"
+          echo "### Unsigned personal preview" >> "$GITHUB_STEP_SUMMARY"
+          echo "Source commit: \`$GITHUB_SHA\`. Download the IPA from this run's artifacts." >> "$GITHUB_STEP_SUMMARY"
+          echo "No account data or signing credentials are included. Existing app data has not been migrated or tested." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unsigned preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: nodyssey-personal-ios-${{ github.run_number }}
+          path: ${{ runner.temp }}/personal-output/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload test and build diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nodyssey-personal-diagnostics-${{ github.run_number }}
+          path: |
+            shared/build/reports/tests/
+            shared/build/test-results/
+            ${{ runner.temp }}/nodyssey-ios-build.log
+          if-no-files-found: ignore
+          retention-days: 3

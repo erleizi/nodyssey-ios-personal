@@ -108,6 +108,14 @@ object Selectors {
 
     // --- Page-level state ---------------------------------------------------
 
+    // Refusals occupy the page outside user content. The same nsk-body frame also wraps real
+    // walls, so it must not short-circuit permission detection. Strip quotes, not the frame or
+    // the nsk-post container: a refusal inside that container must still be visible.
+    const val ACCESS_DENIED_SCOPE = "body"
+    const val ACCESS_DENIED_EXCLUDED =
+        ".post-list, .post-list-item, .post-title, .post-content, .comments, " +
+            "script, style, template, noscript"
+
     /**
      * Markers that prove we received a real NodeSeek page rather than an interstitial.
      *

@@ -102,6 +102,8 @@ object NodeSeekSite {
                 levelRequired = Selectors.LEVEL_REQUIRED_MARKERS,
                 privatePost = Selectors.PRIVATE_POST_MARKERS,
                 rateLimit = Selectors.RATE_LIMIT_MARKERS,
+                accessDeniedSelector = Selectors.ACCESS_DENIED_SCOPE,
+                accessDeniedExcludedSelector = Selectors.ACCESS_DENIED_EXCLUDED,
             ),
         )
 

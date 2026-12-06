@@ -1,5 +1,7 @@
 package io.github.plaza.core.net
 
+import com.fleeksoft.ksoup.Ksoup
+
 /**
  * A scraped forum sits behind Cloudflare, and some of its boards require a signed-in account. Both
  * failures come back as a 200-with-HTML rather than a useful status code, so the body has to be
@@ -18,18 +20,28 @@ class ChallengeDetector(private val markers: PageMarkers) {
      * [SiteError.Cloudflare].
      */
     fun detect(html: String, statusCode: Int, headers: Map<String, String>, url: String): SiteError? {
+        // Only permission checks use this projection. Challenge, throttle and status handling keep
+        // the original response, including scripts and JSON. A shared frame is not proof of access.
+        val accessDeniedText = markers.accessDeniedSelector?.let { selector ->
+            val document = Ksoup.parse(html)
+            markers.accessDeniedExcludedSelector?.let { excluded ->
+                document.select(excluded).forEach { it.remove() }
+            }
+            document.select(selector).joinToString(" ") { it.text() }
+        } ?: html
+
         // Before the login markers, not after: see [PageMarkers.levelRequired] — the two refusals
         // can share a phrase, and only the more specific one carries a level to show.
-        markers.levelRequired.firstNotNullOfOrNull { it.find(html) }?.let { match ->
+        markers.levelRequired.firstNotNullOfOrNull { it.find(accessDeniedText) }?.let { match ->
             return SiteError.LevelRequired(match.groupValues.getOrNull(1)?.toIntOrNull())
         }
 
         // Beside the level wall and for the same reason: the page it arrives on is an ordinary
         // signed-in frame carrying `id="nsk-body"`, so anything checked after [markers.usablePage]
         // would never see it. Its 404 is invisible for the same reason.
-        if (markers.privatePost.any { html.contains(it) }) return SiteError.PrivatePost
+        if (markers.privatePost.any { accessDeniedText.contains(it) }) return SiteError.PrivatePost
 
-        if (markers.loginRequired.any { html.contains(it) }) return SiteError.LoginRequired
+        if (markers.loginRequired.any { accessDeniedText.contains(it) }) return SiteError.LoginRequired
 
         // A normal page from a Cloudflare-fronted site also carries `Server: cloudflare`, so only an
         // explicit challenge signal counts — and real content always wins over a false positive.
