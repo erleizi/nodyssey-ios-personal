@@ -1,12 +1,8 @@
 name: Personal iOS preview
 
-# Temporary bootstrap trigger for the user-approved first public build.
-# Remove the push trigger after GitHub registers this workflow.
+# Manual only after the first approved public build registered this workflow.
 on:
   workflow_dispatch:
-  push:
-    branches: ['personal/ios-preview']
-    paths: ['.github/workflows/ios-personal-preview.yml']
 
 permissions:
   contents: read
