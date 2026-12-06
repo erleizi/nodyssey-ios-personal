@@ -4,6 +4,7 @@ import io.github.plaza.core.toByteArray
 import io.github.plaza.core.toNSData
 import kotlinx.coroutines.CancellationException
 import okio.IOException
+import platform.Foundation.HTTPMethod
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSURL

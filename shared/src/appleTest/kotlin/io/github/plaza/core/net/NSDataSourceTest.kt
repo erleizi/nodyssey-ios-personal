@@ -3,6 +3,7 @@ package io.github.plaza.core.net
 import io.github.plaza.core.toNSData
 import okio.Buffer
 import okio.buffer
+import okio.use
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
