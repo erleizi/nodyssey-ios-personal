@@ -122,13 +122,13 @@ class VpsCalculatorSheetTest {
             val rateVisible = composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
             synchronized(requests) { requests.size == 2 } && rateVisible
         }
-        composeRule.onNodeWithText("USD").performScrollTo().performClick()
-        composeRule.onNodeWithText("EUR").performClick()
+        composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
+        composeRule.onNodeWithText("EUR（欧元）").performClick()
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText("8.000000").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("EUR").performScrollTo().performClick()
-        composeRule.onNodeWithText("USD").performClick()
+        composeRule.onNodeWithText("EUR（欧元）").performScrollTo().performClick()
+        composeRule.onNodeWithText("USD（美元）").performClick()
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
         }
@@ -238,18 +238,18 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("交易价（不含费用，选填）").assertTextContains("840")
         composeRule.onNodeWithText("汇率：1 USD = ? CNY").assertTextContains("7.25")
-        composeRule.onNodeWithText("USD").performScrollTo().performClick()
-        composeRule.onNodeWithText("EUR").performClick()
+        composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
+        composeRule.onNodeWithText("EUR（欧元）").performClick()
         composeRule.onNodeWithText("汇率：1 EUR = ? CNY").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         composeRule.onNodeWithText("汇率：1 EUR = ? CNY").performScrollTo().performTextInput("8.1")
-        composeRule.onNodeWithText("CNY").performScrollTo().performClick()
-        composeRule.onNodeWithText("TWD").performClick()
+        composeRule.onNodeWithText("CNY（人民币）").performScrollTo().performClick()
+        composeRule.onNodeWithText("TWD（新台币）").performClick()
         composeRule.onNodeWithText("汇率：1 EUR = ? TWD").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         // Returning to an old pair must not resurrect its previous manual quote.
-        composeRule.onNodeWithText("EUR").performScrollTo().performClick()
-        composeRule.onNodeWithText("USD").performClick()
-        composeRule.onNodeWithText("TWD").performScrollTo().performClick()
-        composeRule.onNodeWithText("CNY").performClick()
+        composeRule.onNodeWithText("EUR（欧元）").performScrollTo().performClick()
+        composeRule.onNodeWithText("USD（美元）").performClick()
+        composeRule.onNodeWithText("TWD（新台币）").performScrollTo().performClick()
+        composeRule.onNodeWithText("CNY（人民币）").performClick()
         composeRule.onNodeWithText("汇率：1 USD = ? CNY").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
     }
 
@@ -367,7 +367,7 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("卖家净实收：819.00 CNY").assertExists()
         composeRule.onAllNodesWithText("AA 分摊")[0].performScrollTo().performClick()
         composeRule.onNodeWithText("买家总支出：896.00 CNY").assertExists()
-        composeRule.onNodeWithText("结果及出售价币种 CNY").performScrollTo().performClick()
+        composeRule.onNodeWithText("结果及出售价币种 CNY（人民币）").performScrollTo().performClick()
         composeRule.onNodeWithText("买家总支出：866.00 CNY").assertExists()
         composeRule.onNodeWithText("固定金额").performScrollTo().performClick()
         composeRule.onNodeWithText("买家总支出：847.50 CNY").assertExists()

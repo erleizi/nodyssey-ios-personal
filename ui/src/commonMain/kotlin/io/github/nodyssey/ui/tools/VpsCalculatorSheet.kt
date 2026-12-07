@@ -69,6 +69,16 @@ import io.github.nodyssey.ui.resources.vps_cancel
 import io.github.nodyssey.ui.resources.vps_capped
 import io.github.nodyssey.ui.resources.vps_close
 import io.github.nodyssey.ui.resources.vps_copy
+import io.github.nodyssey.ui.resources.vps_currency_aud
+import io.github.nodyssey.ui.resources.vps_currency_cad
+import io.github.nodyssey.ui.resources.vps_currency_cny
+import io.github.nodyssey.ui.resources.vps_currency_eur
+import io.github.nodyssey.ui.resources.vps_currency_gbp
+import io.github.nodyssey.ui.resources.vps_currency_hkd
+import io.github.nodyssey.ui.resources.vps_currency_jpy
+import io.github.nodyssey.ui.resources.vps_currency_sgd
+import io.github.nodyssey.ui.resources.vps_currency_twd
+import io.github.nodyssey.ui.resources.vps_currency_usd
 import io.github.nodyssey.ui.resources.vps_cycle_days
 import io.github.nodyssey.ui.resources.vps_cycle_note
 import io.github.nodyssey.ui.resources.vps_done
@@ -335,8 +345,8 @@ fun VpsCalculatorSheet(
                     CalculatorNumber(pushState, stringResource(Res.string.vps_push_fee))
                     Text(stringResource(Res.string.vps_push_currency))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = pushInBase, onClick = { pushInBase = true }, label = { Text(stringResource(Res.string.vps_source_currency) + " " + base) })
-                        FilterChip(selected = !pushInBase, onClick = { pushInBase = false }, label = { Text(stringResource(Res.string.vps_target_currency) + " " + target) })
+                        FilterChip(selected = pushInBase, onClick = { pushInBase = true }, label = { Text(stringResource(Res.string.vps_source_currency) + " " + calculatorCurrencyLabel(base)) })
+                        FilterChip(selected = !pushInBase, onClick = { pushInBase = false }, label = { Text(stringResource(Res.string.vps_target_currency) + " " + calculatorCurrencyLabel(target)) })
                     }
                     FeePayerSelector(stringResource(Res.string.vps_push_payer), pushPayer) { pushPayer = it }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -431,10 +441,10 @@ private fun CurrencySelector(label: String, selected: String, onSelect: (String)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, modifier = Modifier.weight(1f))
         Column {
-            TextButton(onClick = { open = true }) { Text(selected) }
+            TextButton(onClick = { open = true }) { Text(calculatorCurrencyLabel(selected)) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 VpsValueCalculator.currencies.forEach { currency ->
-                    DropdownMenuItem(text = { Text(currency) }, onClick = {
+                    DropdownMenuItem(text = { Text(calculatorCurrencyLabel(currency)) }, onClick = {
                         onSelect(currency)
                         open = false
                     })
@@ -457,4 +467,22 @@ private fun FeePayerSelector(label: String, selected: VpsTradeSettlement.FeePaye
             FilterChip(selected = selected == payer, onClick = { onSelect(payer) }, label = { Text(stringResource(resource)) })
         }
     }
+}
+
+@Composable
+private fun calculatorCurrencyLabel(code: String): String {
+    val resource = when (code) {
+        "USD" -> Res.string.vps_currency_usd
+        "CNY" -> Res.string.vps_currency_cny
+        "EUR" -> Res.string.vps_currency_eur
+        "HKD" -> Res.string.vps_currency_hkd
+        "GBP" -> Res.string.vps_currency_gbp
+        "JPY" -> Res.string.vps_currency_jpy
+        "CAD" -> Res.string.vps_currency_cad
+        "AUD" -> Res.string.vps_currency_aud
+        "SGD" -> Res.string.vps_currency_sgd
+        "TWD" -> Res.string.vps_currency_twd
+        else -> return code
+    }
+    return stringResource(resource)
 }

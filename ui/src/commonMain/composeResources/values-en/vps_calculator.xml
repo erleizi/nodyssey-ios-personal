@@ -55,4 +55,14 @@
     <string name="vps_fee_invalid">Cannot settle fees: check the trade price, fees and available rate. Amounts must be valid non-negative numbers.</string>
     <string name="vps_seller_negative">Warning: seller net is negative; fees exceed the trade price.</string>
     <string name="vps_broker_off">Broker fee disabled</string>
+    <string name="vps_currency_usd">USD（美元）</string>
+    <string name="vps_currency_cny">CNY（人民币）</string>
+    <string name="vps_currency_eur">EUR（欧元）</string>
+    <string name="vps_currency_hkd">HKD（港币）</string>
+    <string name="vps_currency_gbp">GBP（英镑）</string>
+    <string name="vps_currency_jpy">JPY（日元）</string>
+    <string name="vps_currency_cad">CAD（加元）</string>
+    <string name="vps_currency_aud">AUD（澳元）</string>
+    <string name="vps_currency_sgd">SGD（新加坡元）</string>
+    <string name="vps_currency_twd">TWD（新台币）</string>
 </resources>
