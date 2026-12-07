@@ -4,10 +4,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
 import io.github.plaza.core.AppClock
@@ -81,9 +83,16 @@ class VpsCalculatorSheetTest {
         // One explicit refresh must not disable the cache for later currency switches.
         // Test refresh/cache semantics, independently of IME touch occlusion after price entry.
         composeRule.onNodeWithText("刷新汇率").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
-        composeRule.waitUntil(10_000) {
-            synchronized(requests) { requests.size == 2 } &&
-                composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+        try {
+            composeRule.waitUntil(10_000) {
+                synchronized(requests) { requests.size == 2 } &&
+                    composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (failure: Throwable) {
+            val beforeIdle = synchronized(requests) { requests.map { it.url } }
+            val tree = composeRule.onRoot(useUnmergedTree = true).printToString()
+            val afterIdle = synchronized(requests) { requests.map { it.url } }
+            throw AssertionError("Refresh diagnostics: requestsBeforeIdle=$beforeIdle; requestsAfterIdle=$afterIdle\n$tree", failure)
         }
         composeRule.onNodeWithText("USD").performScrollTo().performClick()
         composeRule.onNodeWithText("EUR").performClick()
