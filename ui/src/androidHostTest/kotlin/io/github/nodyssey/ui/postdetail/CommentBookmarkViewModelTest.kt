@@ -41,7 +41,13 @@ class CommentBookmarkViewModelTest {
         database = inMemoryDatabase(dispatcher)
         repository = OfflineFirstPostRepository(database, remote, clock, dispatchers = AppDispatchers(dispatcher, dispatcher))
         remote.detailResult = { postId, page ->
-            FakePostRemoteDataSource.detail(postId, page, commentCount = 2, totalPages = 1)
+            val detail = FakePostRemoteDataSource.detail(postId, page, commentCount = 2, totalPages = 1)
+            // The general-purpose fake has no floor and hash IDs; real saved comments require both.
+            detail.copy(
+                comments = detail.comments.mapIndexed { index, comment ->
+                    comment.copy(commentId = (index + 1).toLong(), floor = "#${index + 1}")
+                },
+            )
         }
     }
 
