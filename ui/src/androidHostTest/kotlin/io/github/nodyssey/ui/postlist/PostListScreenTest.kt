@@ -7,15 +7,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -144,6 +149,7 @@ class PostListScreenTest {
         reselectRequests: Int = 0,
         unreadCount: Int = 0,
         onNotificationsClick: () -> Unit = {},
+        onCreatePost: () -> Unit = {},
         onGoToPage: (Int) -> Unit = {},
         onFindPageRow: suspend (Int) -> Int? = { null },
     ) {
@@ -178,6 +184,7 @@ class PostListScreenTest {
             reselectRequests = reselectRequests,
             unreadCount = unreadCount,
             onNotificationsClick = onNotificationsClick,
+            onCreatePost = onCreatePost,
         )
     }
 
@@ -213,6 +220,69 @@ class PostListScreenTest {
         composeRule.onNodeWithContentDescription("我的").assertDoesNotExist()
         composeRule.onNodeWithText("7").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(2, opened) }
+    }
+
+    @Test
+    fun `floating bell follows the clipped first row rather than the whole header and shares actions`() {
+        val posts = (1..40).map { feedPost(it.toLong(), "post $it") }
+        var unread by mutableStateOf(7)
+        var notifications = 0
+        var creations = 0
+        composeRule.setContent {
+            PlazaTheme {
+                ScreenUnderTest(
+                    posts = posts,
+                    refresh = LoadState.NotLoading(false),
+                    append = LoadState.NotLoading(true),
+                    state = PostListUiState(boards = boards),
+                    onPostClick = {},
+                    onBoardClick = {},
+                    onSortChange = {},
+                    onRecoverInBrowser = {},
+                    unreadCount = unread,
+                    onNotificationsClick = { notifications++ },
+                    onCreatePost = { creations++ },
+                )
+            }
+        }
+        val headerBell = composeRule.onNodeWithTag("home_header_notifications")
+        val floatingBell = composeRule.onNodeWithTag("home_floating_notifications")
+        headerBell.assertIsDisplayed().performTouchInput { click() }
+        floatingBell.assertDoesNotExist()
+        val bellHeight = headerBell.fetchSemanticsNode().boundsInRoot.height
+        // Keep the finger down: releasing would let Material snap the remaining header away.
+        feedList().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -bellHeight / 2))
+        }
+        headerBell.assertIsDisplayed()
+        floatingBell.assertDoesNotExist()
+        feedList().performTouchInput { moveBy(Offset(0f, -bellHeight)) }
+        headerBell.assertIsNotDisplayed()
+        composeRule.onNodeWithContentDescription("搜索").assertIsDisplayed()
+        floatingBell.assertIsDisplayed()
+        // enterAlways must switch back as soon as any of the original touch target re-enters.
+        feedList().performTouchInput { moveBy(Offset(0f, bellHeight)) }
+        headerBell.assertIsDisplayed()
+        floatingBell.assertDoesNotExist()
+        feedList().performTouchInput { up() }
+
+        feedList().performTouchInput { swipeUp() }
+        floatingBell.assertIsDisplayed().performTouchInput { click() }
+        composeRule.runOnIdle { unread = 103 }
+        val floatingBadge = hasText("99") and hasAnyAncestor(hasTestTag("home_floating_notifications"))
+        composeRule.onNode(floatingBadge, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.runOnIdle { unread = 0 }
+        composeRule.onNode(floatingBadge, useUnmergedTree = true).assertDoesNotExist()
+        floatingBell.assertIsDisplayed().performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("发帖").assertIsDisplayed().performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(3, notifications)
+            assertEquals(1, creations)
+        }
+        anyFeed().performTouchInput { swipeDown() }
+        headerBell.assertIsDisplayed()
+        floatingBell.assertDoesNotExist()
     }
 
     /**
@@ -396,14 +466,19 @@ class PostListScreenTest {
                 }
             }
         }
-        feedList().performScrollToIndex(20)
+        feedList().performTouchInput { swipeUp() }
+        var previousIndex = 0
         var previousOffset = 0
-        composeRule.runOnIdle { previousOffset = listState.firstVisibleItemScrollOffset }
-        composeRule.onNodeWithContentDescription("通知").performClick()
-        composeRule.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("post 21").assertIsDisplayed()
         composeRule.runOnIdle {
-            assertEquals(20, listState.firstVisibleItemIndex)
+            previousIndex = listState.firstVisibleItemIndex
+            previousOffset = listState.firstVisibleItemScrollOffset
+            assertTrue(previousIndex > 0 || previousOffset > 0)
+        }
+        composeRule.onNodeWithTag("home_floating_notifications").assertIsDisplayed().performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("post ${previousIndex + 1}").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(previousIndex, listState.firstVisibleItemIndex)
             assertEquals(previousOffset, listState.firstVisibleItemScrollOffset)
         }
     }
@@ -624,6 +699,9 @@ class PostListScreenTest {
 
     private fun feedList() = composeRule.onAllNodes(feedList).onLast()
 
+    private fun anyFeed() =
+        composeRule.onAllNodes(hasScrollAction() and hasAnyDescendant(hasText("post ", substring = true))).onLast()
+
     // ---------------------------------------------------------------------------------------------
     // Error recovery
     // ---------------------------------------------------------------------------------------------
@@ -722,6 +800,69 @@ class PostListScreenTest {
             totalPages = 217,
             startPages = mapOf(null to startPage),
         )
+
+    @Test
+    fun `page rail and pen stay touchable beside the floating bell when compact and expanded`() {
+        val posts = (1..40).map { feedPost(it.toLong(), "post $it", page = 1) }
+        var state by mutableStateOf(pagedState().copy(totalPages = 100))
+        val requested = mutableListOf<Int>()
+        var notifications = 0
+        var creations = 0
+        composeRule.setContent {
+            PlazaTheme(oneHandMode = false, reducedMotion = true) {
+                ScreenUnderTest(
+                    posts = posts,
+                    refresh = LoadState.NotLoading(false),
+                    append = LoadState.NotLoading(true),
+                    state = state,
+                    onPostClick = {},
+                    onBoardClick = {},
+                    onSortChange = {},
+                    onRecoverInBrowser = {},
+                    onNotificationsClick = { notifications++ },
+                    onCreatePost = { creations++ },
+                    onGoToPage = { requested += it },
+                )
+            }
+        }
+        val bellHeight = composeRule.onNodeWithTag("home_header_notifications").fetchSemanticsNode().boundsInRoot.height
+        feedList().performTouchInput { swipeUp() }
+        composeRule.onNodeWithContentDescription("第 1 / 100 页").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_floating_notifications").assertIsDisplayed().performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("发帖").performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("下一页").assertDoesNotExist()
+        // A short reverse drag reveals the rail, but not yet the first-row bell. Real touch
+        // clicks (not semantic performClick) catch an accidental overlapping floating overlay.
+        anyFeed().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, bellHeight * 0.85f))
+            advanceEventTime(500)
+            up()
+        }
+        composeRule.onNodeWithTag("home_floating_notifications").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("下一页").assertIsDisplayed().performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(listOf(2), requested)
+            state = state.copy(startPages = mapOf(null to 2))
+        }
+        anyFeed().performTouchInput { swipeUp() }
+        anyFeed().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, bellHeight * 0.85f))
+            advanceEventTime(500)
+            up()
+        }
+        composeRule.onNodeWithTag("home_floating_notifications").assertIsDisplayed().performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("上一页").assertIsDisplayed().performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("发帖").performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(listOf(2, 1), requested)
+            assertEquals(2, notifications)
+            assertEquals(2, creations)
+        }
+        composeRule.onNodeWithContentDescription("第 2 / 100 页").performTouchInput { click() }
+        composeRule.onNodeWithText("跳转到页").assertIsDisplayed()
+    }
 
     /** A jump names its destination before the rows arrive; otherwise the tap reads as ignored. */
     @Test

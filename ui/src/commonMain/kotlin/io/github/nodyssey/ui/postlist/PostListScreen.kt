@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +68,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -170,6 +175,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 /**
  * Stateful entry point. It only wires the ViewModel to the stateless [PostListScreen] below, which is
@@ -371,6 +377,18 @@ fun PostListScreen(
      * short drag back up has to be enough to reach them.
      */
     val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // The bell is in the first row: it leaves the clip before the entire header folds away.
+    // Measure in that row's local coordinates, never the moving/clipped root bounds; publishing
+    // this fixed edge cannot feed the collapse offset back into the measurement.
+    var headerBellBottomPx by remember { mutableIntStateOf(0) }
+    val showFloatingNotifications by remember {
+        derivedStateOf {
+            val bar = topBarScrollBehavior.state
+            val offset = bar.heightOffset.coerceIn(bar.heightOffsetLimit, 0f).roundToInt()
+            headerBellBottomPx > 0 && headerBellBottomPx + offset <= 0
+        }
+    }
+    var floatingControlsHeightPx by remember { mutableIntStateOf(0) }
 
     /**
      * Unfolds the app bar without a gesture, for the jumps that put the list back at its first row.
@@ -524,6 +542,13 @@ fun PostListScreen(
      */
     var showPageSheet by remember { mutableStateOf(false) }
     val showPageBar = state.pageBarEnabled && state.totalPages > 1 && posts.itemCount > 0
+    // Includes the actual rail (expanded or compact) and optional bell, not a guessed extra FAB.
+    // The page bar measures its own margin; Scaffold supplies the standalone stack's margin.
+    val feedBottomClearance = maxOf(
+        FeedBottomClearance,
+        with(LocalDensity.current) { floatingControlsHeightPx.toDp() } +
+            Spacing.md + if (showPageBar) 0.dp else Spacing.lg,
+    )
 
     /*
      * The page the reader is looking at, which on an appending list is not the page most recently
@@ -604,6 +629,7 @@ fun PostListScreen(
                     onNotificationsClick = onNotificationsClick,
                     unreadCount = unreadCount,
                     scrollBehavior = topBarScrollBehavior,
+                    onNotificationBottomMeasured = { headerBellBottomPx = it },
                 )
                 BoardStrip(
                     boards = state.boards,
@@ -634,11 +660,13 @@ fun PostListScreen(
                 // Follow the same sticky direction state as the navigation bar. Stopping cannot
                 // briefly flip this value, so the built-in extended-FAB animation gets one stable
                 // target.
-                PlazaExtendedFab(
-                    text = stringResource(Res.string.action_create_post),
-                    icon = Icons.Default.Edit,
-                    onClick = onCreatePost,
+                FeedActions(
+                    onCreatePost = onCreatePost,
                     expanded = !navigationBarHidden,
+                    showNotifications = showFloatingNotifications,
+                    unreadCount = unreadCount,
+                    onNotificationsClick = onNotificationsClick,
+                    modifier = Modifier.onSizeChanged { floatingControlsHeightPx = it.height },
                 )
             }
         },
@@ -672,6 +700,7 @@ fun PostListScreen(
                     navigationBarScrollConnection = navigationBarScrollConnection,
                     topBarScrollBehavior = topBarScrollBehavior,
                     bottomInset = bottomInset,
+                    bottomClearance = feedBottomClearance,
                 )
             }
 
@@ -688,9 +717,13 @@ fun PostListScreen(
                     onNext = { goToPage((visiblePage + 1).coerceAtMost(state.totalPages)) },
                     onPageClick = { showPageSheet = true },
                     onCreatePost = onCreatePost,
+                    showNotifications = showFloatingNotifications,
+                    unreadCount = unreadCount,
+                    onNotificationsClick = onNotificationsClick,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(bottom = bottomInset),
+                        .padding(bottom = bottomInset)
+                        .onSizeChanged { floatingControlsHeightPx = it.height },
                 )
             }
         }
@@ -746,6 +779,7 @@ private fun BoardFeed(
     topBarScrollBehavior: TopAppBarScrollBehavior,
     /** The bottom bar's height, which the list scrolls under rather than stopping at. */
     bottomInset: Dp,
+    bottomClearance: Dp,
     onPostLongClick: ((FeedPost) -> Unit)?,
     titleHighlightKeywords: List<String>,
 ) {
@@ -825,7 +859,7 @@ private fun BoardFeed(
                             start = LayerPageGutter,
                             end = LayerPageGutter,
                             top = Spacing.xs,
-                            bottom = FeedBottomClearance + bottomInset,
+                            bottom = bottomClearance + bottomInset,
                         ),
                         verticalArrangement = Arrangement.spacedBy(LayerCardGap),
                     ) {
@@ -877,6 +911,9 @@ private fun FeedPageBar(
     onNext: () -> Unit,
     onPageClick: () -> Unit,
     onCreatePost: () -> Unit,
+    showNotifications: Boolean,
+    unreadCount: Int,
+    onNotificationsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -894,6 +931,39 @@ private fun FeedPageBar(
             onNext = onNext,
             onPageClick = onPageClick,
         )
+        FeedActions(
+            expanded = expanded,
+            showNotifications = showNotifications,
+            unreadCount = unreadCount,
+            onNotificationsClick = onNotificationsClick,
+            onCreatePost = onCreatePost,
+        )
+    }
+}
+
+/** Bottom-anchored as one unit: inserting the smaller bell never moves the pen's bottom edge. */
+@Composable
+private fun FeedActions(
+    expanded: Boolean,
+    showNotifications: Boolean,
+    unreadCount: Int,
+    onNotificationsClick: () -> Unit,
+    onCreatePost: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        if (showNotifications) {
+            NotificationButton(
+                unreadCount = unreadCount,
+                onClick = onNotificationsClick,
+                floating = true,
+                modifier = Modifier.testTag("home_floating_notifications"),
+            )
+        }
         PlazaExtendedFab(
             text = stringResource(Res.string.action_create_post),
             icon = Icons.Default.Edit,
@@ -949,6 +1019,7 @@ private fun HomeHeader(
     onNotificationsClick: () -> Unit,
     unreadCount: Int,
     scrollBehavior: TopAppBarScrollBehavior,
+    onNotificationBottomMeasured: (Int) -> Unit,
 ) {
     CollapsingHeader(
         scrollBehavior = scrollBehavior,
@@ -962,7 +1033,19 @@ private fun HomeHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SiteSwitcher(account = account, modifier = Modifier.weight(1f))
-            NotificationButton(unreadCount = unreadCount, onClick = onNotificationsClick)
+            NotificationButton(
+                unreadCount = unreadCount,
+                onClick = onNotificationsClick,
+                modifier = Modifier
+                    .testTag("home_header_notifications")
+                    .onGloballyPositioned { coordinates ->
+                        // First row starts at the clip's local origin. Insets are outside the clip
+                        // (CollapsingHeader), so neither status-bar size nor root scrolling enters it.
+                        onNotificationBottomMeasured(
+                            (coordinates.positionInParent().y + coordinates.size.height).roundToInt(),
+                        )
+                    },
+            )
         }
         Row(
             modifier = Modifier
@@ -982,11 +1065,14 @@ private fun HomeHeader(
 private fun NotificationButton(
     unreadCount: Int,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    floating: Boolean = false,
 ) {
     val label = stringResource(Res.string.tab_notifications)
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(Sizes.minTouchTarget).semantics { contentDescription = label },
+        colors = if (floating) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors(),
+        modifier = modifier.size(Sizes.minTouchTarget).semantics { contentDescription = label },
     ) {
         BadgedBox(
             badge = {
