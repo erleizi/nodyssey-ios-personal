@@ -10,7 +10,9 @@ import io.github.nodyssey.data.AssetsRepository
 import io.github.nodyssey.data.AwardRepository
 import io.github.nodyssey.data.CategoryRepository
 import io.github.nodyssey.data.CollectedPostMetaStore
+import io.github.nodyssey.data.CommentBookmarkStore
 import io.github.nodyssey.data.CommunityRepository
+import io.github.nodyssey.data.ConversationOrganizerStore
 import io.github.nodyssey.data.CreditRepository
 import io.github.nodyssey.data.FollowRepository
 import io.github.nodyssey.data.MessageRepository
@@ -35,7 +37,11 @@ import io.github.nodyssey.data.OfflineThreadReader
 import io.github.nodyssey.data.PostCollectionWriter
 import io.github.nodyssey.data.PostReactionWriter
 import io.github.nodyssey.data.PostRepository
+import io.github.nodyssey.data.PreferencesCommentBookmarkStore
+import io.github.nodyssey.data.PreferencesConversationOrganizerStore
+import io.github.nodyssey.data.PreferencesQuickPhraseStore
 import io.github.nodyssey.data.ProfileRepository
+import io.github.nodyssey.data.QuickPhraseStore
 import io.github.nodyssey.data.ReadingPositionStore
 import io.github.nodyssey.data.RoomCollectedPostMetaStore
 import io.github.nodyssey.data.RoomReadingPositionStore
@@ -91,6 +97,7 @@ import io.github.nodyssey.data.settings.ReportCompareStore
 import io.github.nodyssey.data.settings.SettingsRepository
 import io.github.nodyssey.data.sticker.GitHubStickerSource
 import io.github.nodyssey.data.sticker.StickerLibrary
+import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
 import io.github.nodyssey.data.update.AppUpdateRepository
 import io.github.nodyssey.di.AppContainer
 import io.github.plaza.core.AppClock
@@ -380,6 +387,11 @@ class IosAppContainer(
         RoomCollectedPostMetaStore(database.collectedPostMetaDao(), clock)
     }
 
+    private val personalFlowPreferences by lazy { createPreferenceDataStore("personal-flow") }
+    override val commentBookmarkStore: CommentBookmarkStore by lazy { PreferencesCommentBookmarkStore(personalFlowPreferences) }
+    override val quickPhraseStore: QuickPhraseStore by lazy { PreferencesQuickPhraseStore(personalFlowPreferences) }
+    override val conversationOrganizerStore: ConversationOrganizerStore by lazy { PreferencesConversationOrganizerStore(personalFlowPreferences) }
+
     override val userNoteStore: UserNoteStore by lazy { UserNoteStore(database.userNoteDao(), clock) }
     override val titleKeywordStore: TitleKeywordStore by lazy { TitleKeywordStore(database.titleKeywordDao(), clock) }
     override val trackedThreadStore: TrackedThreadStore by lazy { TrackedThreadStore(database.trackedThreadDao(), clock) }
@@ -400,6 +412,15 @@ class IosAppContainer(
     }
 
     override val reportCompareStore: ReportCompareStore get() = settingsRepository.reportCompare
+
+    override val referenceExchangeRateRepository: ReferenceExchangeRateRepository by lazy {
+        ReferenceExchangeRateRepository(
+            http = NSUrlSessionTransport { imageHostSession.current },
+            dataStore = createPreferenceDataStore("reference-exchange-rates"),
+            clock = clock,
+            dispatchers = dispatchers,
+        )
+    }
 
     override val notificationRepository: NotificationRepository by lazy { NotificationRepository(jsonClient) }
 

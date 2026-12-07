@@ -5,7 +5,9 @@ import io.github.nodyssey.data.AssetsRepository
 import io.github.nodyssey.data.AwardRepository
 import io.github.nodyssey.data.CategoryRepository
 import io.github.nodyssey.data.CollectedPostMetaStore
+import io.github.nodyssey.data.CommentBookmarkStore
 import io.github.nodyssey.data.CommunityRepository
+import io.github.nodyssey.data.ConversationOrganizerStore
 import io.github.nodyssey.data.CreditRepository
 import io.github.nodyssey.data.FollowRepository
 import io.github.nodyssey.data.MessageRepository
@@ -13,6 +15,7 @@ import io.github.nodyssey.data.NotificationRepository
 import io.github.nodyssey.data.OfflineLibrary
 import io.github.nodyssey.data.PostRepository
 import io.github.nodyssey.data.ProfileRepository
+import io.github.nodyssey.data.QuickPhraseStore
 import io.github.nodyssey.data.ReadingPositionStore
 import io.github.nodyssey.data.RulingRepository
 import io.github.nodyssey.data.SearchRepository
@@ -39,6 +42,7 @@ import io.github.nodyssey.data.session.SignInRepository
 import io.github.nodyssey.data.settings.ReportCompareStore
 import io.github.nodyssey.data.settings.SettingsRepository
 import io.github.nodyssey.data.sticker.StickerLibrary
+import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
 import io.github.nodyssey.data.update.AppUpdateRepository
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.AppDispatchers
@@ -76,11 +80,17 @@ interface AppContainer {
     val userNoteStore: UserNoteStore
     val titleKeywordStore: TitleKeywordStore
     val trackedThreadStore: TrackedThreadStore
+    val commentBookmarkStore: CommentBookmarkStore
+    val quickPhraseStore: QuickPhraseStore
+    val conversationOrganizerStore: ConversationOrganizerStore
     val categoryRepository: CategoryRepository
     val settingsRepository: SettingsRepository
 
     /** 测评对比's basket — the reports set aside to compare. Lives in [settingsRepository]'s store. */
     val reportCompareStore: ReportCompareStore
+
+    /** Public FX reference data only; separate from the authenticated forum transport. */
+    val referenceExchangeRateRepository: ReferenceExchangeRateRepository
     val notificationRepository: NotificationRepository
     val messageRepository: MessageRepository
     val profileRepository: ProfileRepository

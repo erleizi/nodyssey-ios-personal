@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +69,7 @@ import io.github.nodyssey.ui.resources.composer_publish_http
 import io.github.nodyssey.ui.resources.composer_publish_login_required
 import io.github.nodyssey.ui.resources.composer_publish_network_failed
 import io.github.nodyssey.ui.resources.composer_publishing
+import io.github.nodyssey.ui.resources.flow_phrases_title
 import io.github.nodyssey.ui.resources.post_quote_prefix
 import io.github.nodyssey.ui.resources.post_quote_reply
 import io.github.nodyssey.ui.resources.post_reply_draft_saved
@@ -160,6 +162,8 @@ fun ReplyComposerHost(
     // Above the early return on purpose: the host stays composed while the sheet is closed, so
     // this is the one place the recents survive both the emoji panel and the sheet being dismissed.
     val editorState = rememberMarkdownEditorState()
+    val quickPhrases = LocalQuickPhrases.current
+    var choosingPhrase by rememberSaveable { mutableStateOf(false) }
     // The panel is part of the sheet even though its state is not, so it goes down with it — the
     // recents are what outlive the dismissal, not a half-open drawer.
     LaunchedEffect(state.visible) { if (!state.visible) editorState.closePanels() }
@@ -223,6 +227,23 @@ fun ReplyComposerHost(
             onCustomize = { customizing = true },
             onInsertVote = { composingVote = true },
             onInsertStardust = { composingReceiveCode = true },
+            onQuickPhrases = quickPhrases?.let {
+                {
+                    editorState.closePanels()
+                    choosingPhrase = true
+                }
+            },
+        )
+    }
+
+    if (choosingPhrase && quickPhrases != null && !state.isPublishing) {
+        QuickPhraseDialog(
+            phrases = quickPhrases,
+            onInsert = { text ->
+                insertQuickPhrase(bodyState, text)
+                choosingPhrase = false
+            },
+            onDismiss = { choosingPhrase = false },
         )
     }
 
@@ -285,6 +306,7 @@ private fun ReplyEditorSheet(
     onCustomize: () -> Unit,
     onInsertVote: () -> Unit,
     onInsertStardust: () -> Unit,
+    onQuickPhrases: (() -> Unit)?,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val stickerPictures = rememberStickerPictures()
@@ -426,6 +448,11 @@ private fun ReplyEditorSheet(
                 onPickHostedImages = onPickHostedImages,
                 onCustomize = onCustomize,
                 appMenu = {
+                    onQuickPhrases?.let { open ->
+                        IconButton(onClick = open, enabled = !state.isPublishing) {
+                            Icon(Icons.Default.TextSnippet, stringResource(Res.string.flow_phrases_title))
+                        }
+                    }
                     ComposerAppMenu(onInsertVote = onInsertVote, onInsertStardust = onInsertStardust)
                 },
                 emojiPanel = { panel ->

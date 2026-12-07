@@ -22,6 +22,7 @@ import io.github.nodyssey.ui.assets.PendingAttendance
 import io.github.nodyssey.ui.common.LocalOpenNetworkCheck
 import io.github.nodyssey.ui.compare.LocalOpenReportCompare
 import io.github.nodyssey.ui.composer.PendingComposerShare
+import io.github.nodyssey.ui.composer.ProvideQuickPhrases
 import io.github.nodyssey.ui.navigation.StackMirror
 import io.github.nodyssey.ui.navigation.TopLevelDestination
 import io.github.nodyssey.ui.notifications.NotificationsViewModel
@@ -134,7 +135,14 @@ private class NativeShell(
      */
     private val shellStore = ViewModelStore()
     private val notificationsViewModel: NotificationsViewModel =
-        ViewModelProvider.create(shellStore, NotificationsViewModel.factory(container))[NotificationsViewModel::class]
+        ViewModelProvider.create(
+            shellStore,
+            NotificationsViewModel.factory(
+                container,
+                conversationOrganizerStore = container.conversationOrganizerStore,
+                userNoteStore = container.userNoteStore,
+            ),
+        )[NotificationsViewModel::class]
     private val homeFeedStates = HomeFeedStates()
     private val pendingComposerShare = PendingComposerShare()
     private val pendingAttendance = PendingAttendance()
@@ -265,7 +273,9 @@ private class NativeShell(
                         // 测评对比 from any report card's 对比 (n), onto this page's tab.
                         LocalOpenReportCompare provides { stack.add(ReportCompareKey) },
                     ) {
-                        entry.Content()
+                        ProvideQuickPhrases(container.quickPhraseStore) {
+                            entry.Content()
+                        }
                     }
                 }
             }

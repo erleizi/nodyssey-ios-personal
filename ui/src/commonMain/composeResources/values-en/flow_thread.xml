@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thread_comment_bookmarks">Comment bookmarks</string>
+    <string name="thread_comment_bookmarks_here">Bookmarks in this thread</string>
+    <string name="thread_comment_bookmarks_local">Saved on this device, separately from post collections. Excerpts are not full offline copies.</string>
+    <string name="thread_comment_bookmarks_empty">No bookmarked comments</string>
+    <string name="thread_comment_bookmark_add">Bookmark this comment</string>
+    <string name="thread_comment_bookmark_remove">Remove comment bookmark</string>
+    <string name="thread_comment_bookmark_failed">Could not save changes. Existing bookmarks were not cleared; please retry.</string>
+    <string name="thread_comment_bookmark_open">Open comment</string>
+    <string name="thread_comment_bookmark_remove_named">Remove bookmark for %1$s · #%2$d</string>
+    <string name="thread_only_original_poster">Only original poster (loaded replies)</string>
+    <string name="thread_show_all_loaded">Show all loaded replies</string>
+    <string name="thread_original_poster_scope">Filtering %1$d loaded replies; showing %2$d. No whole-thread fetch. Original floor numbers are retained.</string>
+    <string name="thread_original_poster_empty">No original-poster replies in the loaded range. Turn off the filter or use page controls to load another page.</string>
+    <string name="thread_reply_expand">Expand full reply</string>
+    <string name="thread_reply_collapse">Collapse long reply</string>
+    <string name="thread_reply_collapsed">Long reply collapsed automatically. Copy and quote still use the full content.</string>
+    <string name="thread_quote_context">Quote context · %1$s</string>
+    <string name="thread_quote_loaded_only">Context uses loaded or cached content only; it never fetches the whole thread automatically.</string>
+    <string name="thread_quote_unavailable">This floor is not loaded or was deleted. You can explicitly jump to its page.</string>
+    <string name="thread_quote_jump">Jump to original floor</string>
+    <string name="thread_context_close">Close</string>
+    <string name="thread_saved_comment_missing">The saved comment is not on this page; it may have moved or been deleted. Showing the saved page without treating a replacement at the old floor as the original.</string>
+    <string name="thread_comment_bookmark_open_named">Open comment by %1$s · #%2$d in %3$s</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flow_phrases_title">常用语</string>
+    <string name="flow_phrases_local">仅保存在本机。插入到光标或选区后仍需手动发布。</string>
+    <string name="flow_phrases_empty">还没有常用语，先添加一条。</string>
+    <string name="flow_phrases_add">添加</string>
+    <string name="flow_phrases_edit">编辑</string>
+    <string name="flow_phrases_delete">删除</string>
+    <string name="flow_phrases_up">上移</string>
+    <string name="flow_phrases_down">下移</string>
+    <string name="flow_phrases_insert">插入</string>
+    <string name="flow_phrases_save">保存</string>
+    <string name="flow_phrases_name">名称</string>
+    <string name="flow_phrases_body">回复正文</string>
+    <string name="flow_phrases_failed">保存失败，请检查长度、数量或本地存储后重试。</string>
+</resources>

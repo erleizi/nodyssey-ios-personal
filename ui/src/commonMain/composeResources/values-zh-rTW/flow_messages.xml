@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flow_messages_filter">篩選暱稱、UID 或備註</string>
+    <string name="flow_messages_no_match">沒有符合的對話。清除篩選可顯示全部私訊。</string>
+    <string name="flow_messages_pin">在本機置頂</string>
+    <string name="flow_messages_unpin">取消本機置頂</string>
+    <string name="flow_messages_note">編輯使用者備註</string>
+    <string name="flow_messages_actions">對話操作</string>
+    <string name="flow_messages_failed">本機置頂儲存失敗，請重試。</string>
+</resources>

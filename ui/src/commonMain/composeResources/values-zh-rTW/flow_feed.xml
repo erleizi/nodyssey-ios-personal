@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_highlight_title">常駐標題醒目標示</string>
+    <string name="feed_highlight_footer">僅在首頁一般列表標記文字，不封鎖、不提醒。依原文比對，不分大小寫，不支援正規表示式；最多 64 個詞，每詞 60 字元。刪除全部詞即可關閉。規則只儲存在本機。</string>
+    <string name="feed_preview_title">快速預覽</string>
+    <string name="feed_preview_close">關閉預覽</string>
+    <string name="feed_preview_open">開啟完整文章</string>
+    <string name="feed_preview_cached">已快取的首篇內文，可能不是最新版本</string>
+    <string name="feed_preview_empty">目前沒有可顯示的首篇文字。圖片、投票或受限內容請開啟完整文章查看。</string>
+    <string name="feed_preview_failed">暫時無法讀取內文。可以重試，或開啟完整文章。</string>
+    <string name="feed_preview_retry">重試</string>
+    <string name="feed_preview_footer">僅預覽首篇前 2400 字元，不標記已讀。圖片僅顯示說明，連結不跳轉；完整排版、媒體與回覆請開啟文章。關閉後保留列表位置。</string>
+</resources>

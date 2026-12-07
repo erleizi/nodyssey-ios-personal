@@ -169,6 +169,9 @@ fun NotificationsRoute(
         onOpenSettings = onOpenSettings,
         modifier = modifier,
         scrollToTopRequests = scrollToTopRequests,
+        onConversationFilterChange = viewModel::updateConversationFilter,
+        onToggleConversationPin = if (viewModel.canOrganizeConversations) viewModel::toggleConversationPin else null,
+        onToggleRecipientPin = if (viewModel.canOrganizeConversations) viewModel::toggleRecipientPin else null,
     )
 }
 
@@ -265,6 +268,9 @@ fun NotificationsScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopRequests: Int = 0,
+    onConversationFilterChange: (String) -> Unit = {},
+    onToggleConversationPin: ((MessageConversation) -> Unit)? = null,
+    onToggleRecipientPin: ((UserSearchResult) -> Unit)? = null,
 ) {
     val appBarState = rememberOneHandAppBarState()
     // One list state per group rather than one shared: 通知 and 私信 are different lists of different
@@ -431,6 +437,9 @@ fun NotificationsScreen(
                                     onNewConversationDismiss = onNewConversationDismiss,
                                     onRecipientClick = onRecipientClick,
                                     bottomInset = bottomInset,
+                                    onConversationFilterChange = onConversationFilterChange,
+                                    onToggleConversationPin = onToggleConversationPin,
+                                    onToggleRecipientPin = onToggleRecipientPin,
                                 )
                             }
                         }
@@ -491,6 +500,9 @@ private fun BoxScope.NotificationGroup(
     onRecipientClick: (UserSearchResult) -> Unit,
     /** The bottom bar's height, which both lists scroll under rather than stopping at. */
     bottomInset: Dp,
+    onConversationFilterChange: (String) -> Unit,
+    onToggleConversationPin: ((MessageConversation) -> Unit)?,
+    onToggleRecipientPin: ((UserSearchResult) -> Unit)?,
 ) {
     val isEmpty = state.isEmptyOf(tab)
     val error = state.errors[tab]
@@ -520,6 +532,9 @@ private fun BoxScope.NotificationGroup(
                 onSignIn = onSignIn,
                 onVerify = onVerify,
                 bottomInset = bottomInset,
+                onFilterChange = onConversationFilterChange,
+                onTogglePin = onToggleConversationPin,
+                onToggleRecipientPin = onToggleRecipientPin,
             )
 
         isEmpty ->

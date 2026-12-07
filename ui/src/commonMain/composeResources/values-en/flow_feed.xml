@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_highlight_title">Persistent title highlights</string>
+    <string name="feed_highlight_footer">Marks text in the home feed only; never blocks or sends alerts. Case-insensitive literal text, not regex. Up to 64 words, 60 characters each. Remove all words to disable. Saved only on this device.</string>
+    <string name="feed_preview_title">Quick preview</string>
+    <string name="feed_preview_close">Close preview</string>
+    <string name="feed_preview_open">Open full thread</string>
+    <string name="feed_preview_cached">Cached opening post; it may be out of date</string>
+    <string name="feed_preview_empty">No opening-post text is available. Open the full thread for images, polls or restricted content.</string>
+    <string name="feed_preview_failed">Could not load the opening post. Retry or open the full thread.</string>
+    <string name="feed_preview_retry">Retry</string>
+    <string name="feed_preview_footer">First 2400 characters of the opening post only. Does not mark as read. Images show descriptions and links do not open. Open the thread for full formatting, media and replies. Closing keeps your feed position.</string>
+</resources>

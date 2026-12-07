@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flow_phrases_title">Quick phrases</string>
+    <string name="flow_phrases_local">Saved on this device only. Inserts at the cursor or selection; publishing is always manual.</string>
+    <string name="flow_phrases_empty">No phrases yet. Add your first template.</string>
+    <string name="flow_phrases_add">Add</string>
+    <string name="flow_phrases_edit">Edit</string>
+    <string name="flow_phrases_delete">Delete</string>
+    <string name="flow_phrases_up">Move up</string>
+    <string name="flow_phrases_down">Move down</string>
+    <string name="flow_phrases_insert">Insert</string>
+    <string name="flow_phrases_save">Save</string>
+    <string name="flow_phrases_name">Name</string>
+    <string name="flow_phrases_body">Reply text</string>
+    <string name="flow_phrases_failed">Could not save. Check length, count or local storage and try again.</string>
+</resources>

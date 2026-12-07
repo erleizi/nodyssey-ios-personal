@@ -104,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nodyssey.ThreadPreview
 import io.github.nodyssey.core.NodeSeekSite
+import io.github.nodyssey.data.CommentBookmark
 import io.github.nodyssey.data.FreeChickenLegs
 import io.github.nodyssey.data.composer.PostEditTarget
 import io.github.nodyssey.model.PostContent
@@ -197,7 +198,21 @@ import io.github.nodyssey.ui.resources.post_track_full
 import io.github.nodyssey.ui.resources.post_track_thread
 import io.github.nodyssey.ui.resources.post_tracked
 import io.github.nodyssey.ui.resources.post_untrack_thread
+import io.github.nodyssey.ui.resources.thread_comment_bookmark_add
+import io.github.nodyssey.ui.resources.thread_comment_bookmark_failed
+import io.github.nodyssey.ui.resources.thread_comment_bookmark_remove
+import io.github.nodyssey.ui.resources.thread_comment_bookmarks
+import io.github.nodyssey.ui.resources.thread_comment_bookmarks_here
+import io.github.nodyssey.ui.resources.thread_only_original_poster
+import io.github.nodyssey.ui.resources.thread_original_poster_empty
+import io.github.nodyssey.ui.resources.thread_original_poster_scope
+import io.github.nodyssey.ui.resources.thread_reply_collapse
+import io.github.nodyssey.ui.resources.thread_reply_collapsed
+import io.github.nodyssey.ui.resources.thread_reply_expand
+import io.github.nodyssey.ui.resources.thread_saved_comment_missing
+import io.github.nodyssey.ui.resources.thread_show_all_loaded
 import io.github.nodyssey.ui.resources.user_note_action
+import io.github.nodyssey.ui.resources.vps_calculator_title
 import io.github.nodyssey.ui.richtext.PostRichContent
 import io.github.nodyssey.ui.sticker.ImageActionsFrom
 import io.github.nodyssey.ui.sticker.ImageActionsSheet
@@ -270,6 +285,8 @@ fun PostDetailRoute(
     stardustContent: (@Composable (RichNode.StardustReceive) -> Unit)? = null,
     /** 分享为图片's hand-off to the platform; null hides the row. See [PostDetailScreen]. */
     shareImage: (suspend (ImageBitmap, String?) -> Boolean)? = null,
+    onOpenCommentBookmark: ((CommentBookmark) -> Unit)? = null,
+    onCalculateVps: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val replyState by replyViewModel.uiState.collectAsStateWithLifecycle()
@@ -317,6 +334,12 @@ fun PostDetailRoute(
         stardustContent = stardustContent,
         replyOpen = replyState.visible,
         shareImage = shareImage,
+        onOpenBookmarkedComment = viewModel::openCommentBookmark,
+        onToggleCommentBookmark = viewModel::toggleCommentBookmark,
+        onRemoveCommentBookmark = viewModel::removeCommentBookmark,
+        onCommentBookmarkFailureShown = viewModel::onCommentBookmarkFailureShown,
+        onOpenCommentBookmark = onOpenCommentBookmark,
+        onCalculateVps = onCalculateVps,
         modifier = modifier,
     )
 
@@ -421,16 +444,79 @@ fun PostDetailScreen(
      * preview, a test, a platform with no sheet — hides 分享为图片 from the floor panel.
      */
     shareImage: (suspend (ImageBitmap, String?) -> Boolean)? = null,
+    onOpenBookmarkedComment: ((CommentBookmark) -> Unit)? = null,
+    onToggleCommentBookmark: (PostContent) -> Unit = {},
+    onRemoveCommentBookmark: (CommentBookmark) -> Unit = {},
+    onCommentBookmarkFailureShown: () -> Unit = {},
+    onOpenCommentBookmark: ((CommentBookmark) -> Unit)? = null,
+    onCalculateVps: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val bodyGroups = remember(state.body?.nodes) { planRichContentGroups(state.body?.nodes.orEmpty()) }
-    val itemLayout = remember(bodyGroups.size) { ThreadItemLayout(bodyGroups.size) }
+    var onlyOriginalPoster by rememberSaveable(state.postId) { mutableStateOf(false) }
+    val commentIndices = remember(state.comments, state.body?.authorUid, onlyOriginalPoster) {
+        if (onlyOriginalPoster) state.originalPosterCommentIndices() else null
+    }
+    val itemLayout = remember(bodyGroups.size, commentIndices) { ThreadItemLayout(bodyGroups.size, commentIndices) }
+    var filterReturnAnchor by rememberSaveable(state.postId, stateSaver = ThreadReadingAnchorSaver) { mutableStateOf<ThreadReadingAnchor?>(null) }
+    var restoreAnchor by remember(state.postId) { mutableStateOf<ThreadReadingAnchor?>(null) }
+    var expandedCommentKeys by rememberSaveable(state.postId) { mutableStateOf(emptyList<String>()) }
+    var quoteContextFloor by rememberSaveable(state.postId) { mutableStateOf<String?>(null) }
+    var showCommentBookmarks by remember(state.postId) { mutableStateOf(false) }
+    var missingSavedComment by remember(state.postId) { mutableStateOf(false) }
+    fun expandFloor(floor: String) {
+        state.loadedFloor(floor)?.let { content ->
+            val key = content.readingKey()
+            if (key !in expandedCommentKeys) expandedCommentKeys = expandedCommentKeys + key
+        }
+    }
+    fun toggleOriginalPoster() {
+        val anchor = state.readingAnchor(itemLayout, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        if (!onlyOriginalPoster) {
+            filterReturnAnchor = anchor
+            restoreAnchor = anchor
+        } else {
+            restoreAnchor = filterReturnAnchor ?: anchor
+            filterReturnAnchor = null
+        }
+        onlyOriginalPoster = !onlyOriginalPoster
+    }
+    LaunchedEffect(restoreAnchor, itemLayout, state.comments) {
+        val anchor = restoreAnchor ?: return@LaunchedEffect
+        val (index, offset) = anchor.resolve(state.comments, itemLayout)
+        listState.scrollToItem(index, offset)
+        restoreAnchor = null
+    }
+    // An explicit navigation target wins over a filter; do not silently land on a different OP floor.
+    LaunchedEffect(state.pendingScroll, state.comments) {
+        state.pendingScroll?.let { pending ->
+            val target = state.pendingTarget(pending)
+            target?.floor?.let(::expandFloor)
+            if (onlyOriginalPoster && target != null && state.comments.indexOf(target) !in commentIndices.orEmpty()) {
+                restoreAnchor = null
+                filterReturnAnchor = null
+                onlyOriginalPoster = false
+            }
+        }
+    }
     val reducedMotion by rememberUpdatedState(LocalReducedMotion.current)
     suspend fun scrollToReadingItem(index: Int) {
         if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
     }
     val scope = rememberCoroutineScope()
     var confirmTarget by remember { mutableStateOf<ReactionConfirm?>(null) }
+    fun jumpToComment(floor: String) {
+        expandFloor(floor)
+        restoreAnchor = null
+        if (onlyOriginalPoster) {
+            onlyOriginalPoster = false
+            filterReturnAnchor = null
+            onJumpToFloor(floor)
+        } else {
+            val index = state.indexOfFloor(floor, itemLayout)
+            if (index != null) scope.launch { scrollToReadingItem(index) } else onJumpToFloor(floor)
+        }
+    }
 
     /** The floor whose 1c panel is open — from its ⋯, or a long press on its card. */
     var floorActions by remember { mutableStateOf<FloorActions?>(null) }
@@ -484,8 +570,10 @@ fun PostDetailScreen(
     // `canScrollBackward` is the predicate itself, already maintained by LazyListState as plain
     // state — no derivedStateOf and no per-frame read of the two scroll fields.
     val atListTop = !listState.canScrollBackward
-    LaunchedEffect(shouldLoadMore, state.comments.size) {
-        if (shouldLoadMore) onLoadMore()
+    LaunchedEffect(shouldLoadMore, state.comments.size, onlyOriginalPoster) {
+        // A narrow filter can make a hundred-page thread look short. Never auto-fetch the rest
+        // merely to fill that view; page controls remain the explicit way to load another page.
+        if (shouldLoadMore && !onlyOriginalPoster) onLoadMore()
     }
 
     // The page the reader is looking at, not the furthest page fetched. Pages already in the list
@@ -617,7 +705,7 @@ fun PostDetailScreen(
     // Keyed on the pages themselves rather than on how many comments there are: a jump swaps one page
     // of ten floors for another page of ten floors, so a count would not change and the effect would
     // never re-run against the content it was waiting for.
-    LaunchedEffect(state.pendingScroll, state.commentPages, itemLayout) {
+    LaunchedEffect(state.pendingScroll, state.commentPages, state.hasLoadedSnapshot, itemLayout) {
         val target = state.pendingScroll ?: return@LaunchedEffect
         // The fetch has finished but the new comments may not have flowed out of Room yet; wait for
         // the emission that carries them rather than scrolling to a stale end-of-list.
@@ -627,14 +715,18 @@ fun PostDetailScreen(
         // about a floor on page 1 used to be answered against a list with nothing in it — scrolled to
         // the top, marked handled, and gone by the time the floors arrived. Waiting for a comment
         // from that page or later covers the deleted-page case too, where its own never turn up.
-        if (state.commentPages.none { it >= target.page }) return@LaunchedEffect
+        if (state.commentPages.none { it >= target.page } && !state.hasLoadedSnapshot) return@LaunchedEffect
         // The floor when the site named one and it is on the page; otherwise the page's own start.
         // A floor can be missing from the page it was computed for — it was deleted, or the thread
         // was renumbered under it — and landing on the right page beats not moving at all.
-        val index = target.floor?.let { state.indexOfFloor(it, itemLayout) }
+        val content = state.pendingTarget(target)
+        if (content != null && itemLayout.listIndex(state.comments.indexOf(content)) < 0 && onlyOriginalPoster) return@LaunchedEffect
+        content?.floor?.let(::expandFloor)
+        val index = content?.let { itemLayout.listIndex(state.comments.indexOf(it)).takeIf { index -> index >= 0 } }
             ?: state.firstIndexOfPage(target.page, itemLayout)
             ?: itemLayout.lastItemIndex(state.comments.size)
         listState.scrollToItem(index)
+        if (target.commentId != null && content == null) missingSavedComment = true
         onScrollHandled()
     }
     /*
@@ -690,6 +782,10 @@ fun PostDetailScreen(
                 showBackButton = showBackButton,
                 tracked = state.tracked,
                 onToggleTrack = onToggleTrack,
+                onlyOriginalPoster = onlyOriginalPoster,
+                onToggleOriginalPoster = ::toggleOriginalPoster,
+                onCommentBookmarks = if (state.commentBookmarksAvailable) ({ showCommentBookmarks = true }) else null,
+                onCalculateVps = onCalculateVps,
             )
         },
     ) { padding ->
@@ -780,15 +876,13 @@ fun PostDetailScreen(
                                     onOpenOriginalPost = openOriginalPost,
                                     onOpenBrowser = onLinkClick,
                                     onImageClick = onImageClick,
-                                    onJumpToFloor = { floor ->
-                                        // A quote can point anywhere in the thread, including pages nobody
-                                        // has opened. Scroll when it is here, fetch its page when it is not.
-                                        val index = state.indexOfFloor(floor, itemLayout)
-                                        if (index != null) {
-                                            scope.launch { scrollToReadingItem(index) }
-                                        } else {
-                                            onJumpToFloor(floor)
-                                        }
+                                    onJumpToFloor = { quoteContextFloor = it },
+                                    commentIndices = commentIndices,
+                                    onlyOriginalPoster = onlyOriginalPoster,
+                                    onToggleOriginalPoster = ::toggleOriginalPoster,
+                                    expandedCommentKeys = expandedCommentKeys,
+                                    onToggleExpanded = { key ->
+                                        expandedCommentKeys = if (key in expandedCommentKeys) expandedCommentKeys - key else expandedCommentKeys + key
                                     },
                                     onReact = reactTo,
                                     onOpenFloorActions = { floorActions = it },
@@ -848,6 +942,71 @@ fun PostDetailScreen(
         }
     }
 
+    quoteContextFloor?.let { floor ->
+        QuoteContextSheet(
+            floor = floor,
+            content = state.loadedFloor(floor),
+            showBlockedContent = state.showBlockedContent,
+            onDismiss = { quoteContextFloor = null },
+            onJump = {
+                quoteContextFloor = null
+                jumpToComment(floor)
+            },
+            onQuoteContext = { quoteContextFloor = it },
+            onLinkClick = onLinkClick,
+            onImageClick = onImageClick,
+        )
+    }
+    if (showCommentBookmarks) {
+        PlazaSheet(
+            onDismiss = { showCommentBookmarks = false },
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
+        ) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 600.dp)) {
+                Text(
+                    stringResource(if (onOpenCommentBookmark == null) Res.string.thread_comment_bookmarks_here else Res.string.thread_comment_bookmarks),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(Spacing.md),
+                )
+                CommentBookmarksContent(
+                    bookmarks = state.commentBookmarks.filter { onOpenCommentBookmark != null || it.postId == state.postId },
+                    onOpenComment = { bookmark ->
+                        showCommentBookmarks = false
+                        if (bookmark.postId == state.postId) {
+                            restoreAnchor = null
+                            filterReturnAnchor = null
+                            onlyOriginalPoster = false
+                            state.comments.firstOrNull { bookmark.matches(state.postId, it) }?.floor?.let(::expandFloor)
+                            if (onOpenBookmarkedComment != null) onOpenBookmarkedComment(bookmark) else jumpToComment("#${bookmark.floor}")
+                        } else {
+                            onOpenCommentBookmark?.invoke(bookmark)
+                        }
+                    },
+                    onRemove = onRemoveCommentBookmark,
+                    pending = state.commentBookmarkPending,
+                    failed = state.commentBookmarkFailed,
+                )
+            }
+        }
+    }
+    val missingCommentMessage = stringResource(Res.string.thread_saved_comment_missing)
+    LaunchedEffect(missingSavedComment) {
+        if (missingSavedComment) {
+            snackbarHostState.showSnackbar(missingCommentMessage)
+            missingSavedComment = false
+        }
+    }
+    val bookmarkFailed = stringResource(Res.string.thread_comment_bookmark_failed)
+    LaunchedEffect(state.commentBookmarkFailed) {
+        if (state.commentBookmarkFailed) {
+            snackbarHostState.showSnackbar(bookmarkFailed)
+            onCommentBookmarkFailureShown()
+        }
+    }
+
     confirmTarget?.let { target ->
         ReactionConfirmDialog(
             target = target,
@@ -875,6 +1034,14 @@ fun PostDetailScreen(
                 reactTo(live, action)
             },
             onShareImage = if (shareImage != null && shareImageOf == null) ({ shareImageOf = live }) else null,
+            bookmarked = state.commentBookmarks.any { bookmark -> bookmark.matches(state.postId, live) },
+            onToggleBookmark = if (state.commentBookmarksAvailable && !state.commentBookmarkPending &&
+                NodeSeekSite.parseFloorNumber(live.floor)?.let { it > 0 } == true
+            ) {
+                ({ onToggleCommentBookmark(live) })
+            } else {
+                null
+            },
         )
     }
     // The 投喂 tile says whether today's feed is free, which only the site knows. Asked for as the
@@ -1036,6 +1203,10 @@ private fun DetailTopBar(
     /** Null hides 追踪新回复: this build has nowhere to keep the list. */
     tracked: Boolean? = null,
     onToggleTrack: () -> Unit = {},
+    onlyOriginalPoster: Boolean = false,
+    onToggleOriginalPoster: () -> Unit = {},
+    onCommentBookmarks: (() -> Unit)? = null,
+    onCalculateVps: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val shareText = rememberShareText()
@@ -1117,6 +1288,31 @@ private fun DetailTopBar(
                             shareText("$title\n$postUrl", shareLabel)
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster)) },
+                        onClick = {
+                            menuOpen = false
+                            onToggleOriginalPoster()
+                        },
+                    )
+                    onCommentBookmarks?.let { open ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.thread_comment_bookmarks)) },
+                            onClick = {
+                                menuOpen = false
+                                open()
+                            },
+                        )
+                    }
+                    onCalculateVps?.let { calculate ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.vps_calculator_title)) },
+                            onClick = {
+                                menuOpen = false
+                                calculate()
+                            },
+                        )
+                    }
                     tracked?.let { on ->
                         DropdownMenuItem(
                             text = {
@@ -1192,6 +1388,11 @@ private fun ThreadList(
     stardustContent: (@Composable (RichNode.StardustReceive) -> Unit)?,
     /** Where the title ends inside the opening post's card, in px — see its use in [PostDetailScreen]. */
     onTitleBottom: (Int) -> Unit,
+    commentIndices: List<Int>?,
+    onlyOriginalPoster: Boolean,
+    onToggleOriginalPoster: () -> Unit,
+    expandedCommentKeys: List<String>,
+    onToggleExpanded: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val body = state.body
@@ -1348,7 +1549,26 @@ private fun ThreadList(
 
         if (state.hasContent) {
             item(key = "comments-header") {
-                CommentsHeader(count = state.comments.size)
+                Column {
+                    CommentsHeader(count = state.comments.size)
+                    TextButton(onClick = onToggleOriginalPoster, modifier = Modifier.padding(horizontal = FloorInset)) {
+                        Text(stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster))
+                    }
+                    if (onlyOriginalPoster) {
+                        Text(
+                            stringResource(Res.string.thread_original_poster_scope, state.comments.size, commentIndices.orEmpty().size),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = FloorInset, vertical = Spacing.xs),
+                        )
+                        if (commentIndices.isNullOrEmpty()) {
+                            Text(
+                                stringResource(Res.string.thread_original_poster_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(FloorInset),
+                            )
+                        }
+                    }
+                }
             }
         } else {
             // "共 0 条回复" would be a claim, and nobody has counted yet.
@@ -1356,9 +1576,10 @@ private fun ThreadList(
         }
 
         itemsIndexed(
-            items = state.comments,
-            key = { index, comment -> comment.commentId ?: -index.toLong() - 1 },
-        ) { index, comment ->
+            items = commentIndices ?: state.comments.indices.toList(),
+            key = { _, sourceIndex -> state.comments[sourceIndex].readingKey(sourceIndex) },
+        ) { _, index ->
+            val comment = state.comments[index]
             // The site page this floor came from, which is the only page whose `__config__` carries
             // its Markdown. Read from the index rather than derived from the floor number: the list
             // is one scroll over several pages, and the two disagree as soon as a floor above has
@@ -1386,6 +1607,8 @@ private fun ThreadList(
             BlockAware(content = comment, revealed = state.showBlockedContent) {
                 CommentRow(
                     comment = comment,
+                    expanded = comment.readingKey(index) in expandedCommentKeys,
+                    onToggleExpanded = { onToggleExpanded(comment.readingKey(index)) },
                     onOpenBrowser = onOpenBrowser,
                     onImageClick = onImageClick,
                     onJumpToFloor = onJumpToFloor,
@@ -1904,6 +2127,8 @@ private fun CommentsHeader(count: Int) {
 @Composable
 private fun CommentRow(
     comment: PostContent,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
     onOpenBrowser: (String) -> Unit,
     onImageClick: (String) -> Unit,
     onJumpToFloor: (String) -> Unit,
@@ -1917,6 +2142,8 @@ private fun CommentRow(
     voteContent: @Composable (Long) -> Unit,
     stardustContent: (@Composable (RichNode.StardustReceive) -> Unit)?,
 ) {
+    val collapse = remember(comment.nodes) { replyCollapsePlan(comment.nodes) }
+    val collapsed = collapse.isLong && !expanded
     FloorRow(modifier = Modifier.floorLongPressSemantics(onMore)) {
         UserAvatar(
             url = comment.avatarUrl,
@@ -1959,26 +2186,36 @@ private fun CommentRow(
                 }
                 FloorTimeLine(comment)
             }
-            ReportOriginFloor(comment.floor) {
-                ImageActionsFrom(comment.authorName, comment.floor) {
-                    PostRichContent(
-                        nodes = comment.nodes,
-                        onLinkClick = onOpenBrowser,
-                        onImageClick = onImageClick,
-                        onQuoteRefClick = { ref -> onJumpToFloor(ref.floor) },
-                        textStyle = replyBodyStyle(),
-                        voteContent = voteContent,
-                        stardustContent = stardustContent,
-                    )
+            if (collapsed) {
+                Text(collapse.preview, style = replyBodyStyle(), maxLines = 8, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(Res.string.thread_reply_collapsed), style = MaterialTheme.typography.labelSmall)
+            } else {
+                ReportOriginFloor(comment.floor) {
+                    ImageActionsFrom(comment.authorName, comment.floor) {
+                        PostRichContent(
+                            nodes = comment.nodes,
+                            onLinkClick = onOpenBrowser,
+                            onImageClick = onImageClick,
+                            onQuoteRefClick = { ref -> onJumpToFloor(ref.floor) },
+                            textStyle = replyBodyStyle(),
+                            voteContent = voteContent,
+                            stardustContent = stardustContent,
+                        )
+                    }
+                }
+                UserSignature(
+                    nodes = comment.signatureNodes,
+                    bodyStyle = replyBodyStyle(),
+                    onOpenBrowser = onOpenBrowser,
+                    onImageClick = onImageClick,
+                    onJumpToFloor = onJumpToFloor,
+                )
+            }
+            if (collapse.isLong) {
+                TextButton(onClick = onToggleExpanded) {
+                    Text(stringResource(if (collapsed) Res.string.thread_reply_expand else Res.string.thread_reply_collapse))
                 }
             }
-            UserSignature(
-                nodes = comment.signatureNodes,
-                bodyStyle = replyBodyStyle(),
-                onOpenBrowser = onOpenBrowser,
-                onImageClick = onImageClick,
-                onJumpToFloor = onJumpToFloor,
-            )
             CommentFoot(
                 reactions = comment.reactions,
                 pending = pendingReaction,
@@ -2549,6 +2786,8 @@ private fun FloorActionSheet(
     onReact: (ReactionAction) -> Unit,
     /** 分享为图片; null where this platform has no share sheet, or while one is already being drawn. */
     onShareImage: (() -> Unit)? = null,
+    bookmarked: Boolean = false,
+    onToggleBookmark: (() -> Unit)? = null,
 ) {
     val copy = rememberClipboardCopy()
     val copied = stringResource(Res.string.post_body_copied)
@@ -2614,6 +2853,15 @@ private fun FloorActionSheet(
                             Triple(PlazaIcons.ContentCopy, stringResource(Res.string.post_copy_body)) {
                                 copy("post", bodyText, copied)
                             },
+                        )
+                    }
+                    onToggleBookmark?.let {
+                        add(
+                            Triple(
+                                if (bookmarked) PlazaIcons.Bookmark else PlazaIcons.BookmarkBorder,
+                                stringResource(if (bookmarked) Res.string.thread_comment_bookmark_remove else Res.string.thread_comment_bookmark_add),
+                                it,
+                            ),
                         )
                     }
                     onShareImage?.let {
@@ -2855,7 +3103,7 @@ private fun PostContent.toFloorReference(): FloorReference? {
     return FloorReference(
         floor = number,
         author = authorName,
-        excerpt = nodes.excerpt(),
+        excerpt = nodes.copyableText(),
         // The absolute timestamp, not the "3小时前" one: the quote outlives the moment it was written.
         postedAt = createdAtTitle,
     )
@@ -2969,9 +3217,10 @@ private fun NewRepliesDivider() {
 
 /** Mirrors [ThreadList]'s item order so a quote reference can scroll to the floor it points at. */
 private fun PostDetailUiState.indexOfFloor(floor: String, layout: ThreadItemLayout): Int? {
-    val position = comments.indexOfFirst { it.floor == floor }
+    val number = NodeSeekSite.parseFloorNumber(floor) ?: return null
+    val position = comments.indexOfFirst { NodeSeekSite.parseFloorNumber(it.floor) == number }
     if (position < 0) return null
-    return layout.listIndex(position)
+    return layout.listIndex(position).takeIf { it >= 0 }
 }
 
 /**
@@ -2983,9 +3232,9 @@ private fun PostDetailUiState.indexOfFloor(floor: String, layout: ThreadItemLayo
  * not for the post they have already read. Page 1 keeps the whole top, which is where it begins.
  */
 private fun PostDetailUiState.firstIndexOfPage(page: Int, layout: ThreadItemLayout): Int? {
-    if (page <= firstLoadedPage) return if (firstLoadedPage > 1) layout.commentStartIndex else 0
-    val position = commentPages.indexOfFirst { it >= page }
-    if (position < 0) return null
+    if (page <= firstLoadedPage) return if (firstLoadedPage > 1) layout.nearestListIndex(0, comments.size) else 0
+    val position = (layout.commentIndices ?: comments.indices.toList()).firstOrNull { (commentPages.getOrNull(it) ?: 0) >= page }
+    if (position == null) return if (page <= lastLoadedPage) layout.lastItemIndex(comments.size) else null
     return layout.listIndex(position)
 }
 

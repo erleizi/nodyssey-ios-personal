@@ -17,4 +17,7 @@ enum class TitleKeywordKind {
      * no `REGEXP` to run it with; see `TitleRegexHitEntity`.
      */
     BLOCK_REGEX,
+
+    /** Optional literal title colouring only. A separate persisted key; never blocks or alerts. */
+    HIGHLIGHT,
 }

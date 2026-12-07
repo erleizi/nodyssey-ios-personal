@@ -29,6 +29,7 @@ import io.github.nodyssey.ui.common.rememberReducedMotionEnabled
 import io.github.nodyssey.ui.compare.LocalReportCompareBasket
 import io.github.nodyssey.ui.compare.rememberReportCompareBasket
 import io.github.nodyssey.ui.composer.LocalImageHostRepository
+import io.github.nodyssey.ui.composer.ProvideQuickPhrases
 import io.github.nodyssey.ui.navigation.TopLevelDestination
 import io.github.nodyssey.ui.onboarding.OnboardingScreen
 import io.github.nodyssey.ui.richtext.LocalReportFormat
@@ -83,12 +84,14 @@ fun NodysseyRoot(
         val openAppLinkSettings = rememberAppLinkSettingsLauncher()
         val scope = rememberCoroutineScope()
         Box {
-            MainNavigation(
-                container = container,
-                initialTab = initialTab,
-                launchRequest = launchRequest,
-                onLaunchRequestHandled = onLaunchRequestHandled,
-            )
+            ProvideQuickPhrases(container.quickPhraseStore) {
+                MainNavigation(
+                    container = container,
+                    initialTab = initialTab,
+                    launchRequest = launchRequest,
+                    onLaunchRequestHandled = onLaunchRequestHandled,
+                )
+            }
             /*
              * 新手引导, over the app rather than instead of it.
              *

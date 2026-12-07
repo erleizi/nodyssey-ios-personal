@@ -1,15 +1,20 @@
 package io.github.nodyssey.ui.notifications
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.core.net.JsonApi
+import io.github.nodyssey.data.ConversationOrganizerStore
 import io.github.nodyssey.data.MessageConversation
 import io.github.nodyssey.data.MessageRepository
 import io.github.nodyssey.data.MessageThread
 import io.github.nodyssey.data.NotificationRepository
 import io.github.nodyssey.data.NotificationTab
+import io.github.nodyssey.data.PreferencesConversationOrganizerStore
 import io.github.nodyssey.data.SearchRepository
+import io.github.nodyssey.data.UserNoteStore
 import io.github.nodyssey.data.UserSearchResult
 import io.github.nodyssey.data.contentPreview
+import io.github.nodyssey.data.inMemoryDatabase
 import io.github.nodyssey.data.session.FakeSessionCookieStore
 import io.github.nodyssey.data.session.SessionRepository
 import io.github.plaza.core.AppClock
@@ -31,6 +36,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.nio.file.Files
 
 /**
  * The badge half of board 7d.
@@ -178,11 +184,57 @@ class NotificationsViewModelTest {
             assertTrue(state.errors.containsKey(NotificationTab.MESSAGES))
         }
 
+    @Test
+    fun `rapid manual pin toggles use persisted state and never unpin the system conversation`() = runTest(dispatcher) {
+        val directory = Files.createTempDirectory("notification-organization").toFile().apply { deleteOnExit() }
+        val backing = PreferenceDataStoreFactory.create(scope = backgroundScope) {
+            directory.resolve("settings.preferences_pb")
+        }
+        val organizer = PreferencesConversationOrganizerStore(backing)
+        val model = viewModel(FakeApi(counts = "{}"), messages = FakeMessages(), organizer = organizer)
+        advanceUntilIdle()
+        val contact = model.uiState.value.conversations.single()
+        model.toggleConversationPin(contact)
+        model.toggleConversationPin(contact)
+        advanceUntilIdle()
+        assertEquals(emptyList<Long>(), model.uiState.value.pinnedConversations.map { it.uid })
+        model.toggleConversationPin(contact)
+        advanceUntilIdle()
+        assertEquals(listOf(contact.uid), model.uiState.value.pinnedConversations.map { it.uid })
+        model.toggleConversationPin(contact.copy(isSystem = true))
+        advanceUntilIdle()
+        assertEquals(listOf(contact.uid), model.uiState.value.pinnedConversations.map { it.uid })
+    }
+
+    @Test
+    fun `editing the existing UID note immediately changes a live filter without a reload`() = runTest(dispatcher) {
+        val database = inMemoryDatabase(dispatcher)
+        try {
+            val notes = UserNoteStore(database.userNoteDao(), AppClock { 1L })
+            val model = viewModel(FakeApi(counts = "{}"), messages = FakeMessages(), notes = notes)
+            advanceUntilIdle()
+            model.updateConversationFilter("交易👩🏽‍💻")
+            assertEquals(emptyList<Long>(), model.uiState.value.visibleConversations.map { it.uid })
+            assertFalse(model.uiState.value.isEmptyOf(NotificationTab.MESSAGES))
+            notes.setNote(7, "交易👩🏽‍💻")
+            advanceUntilIdle()
+            assertEquals(listOf(7L), model.uiState.value.visibleConversations.map { it.uid })
+            notes.setNote(7, "changed")
+            advanceUntilIdle()
+            assertEquals(emptyList<Long>(), model.uiState.value.visibleConversations.map { it.uid })
+            assertEquals(1, model.uiState.value.conversations.size)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun viewModel(
         api: FakeApi,
         unread: Boolean = true,
         clock: AppClock = AppClock { 1_785_000_000_000L },
         messages: MessageRepository = NoMessages,
+        organizer: ConversationOrganizerStore? = null,
+        notes: UserNoteStore? = null,
     ): NotificationsViewModel {
         val notifications = NotificationRepository(api)
         api.mentionUnread = unread
@@ -192,6 +244,8 @@ class NotificationsViewModelTest {
             search = NoSearch,
             session = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies)),
             clock = clock,
+            conversationOrganizerStore = organizer,
+            userNoteStore = notes,
         )
     }
 }

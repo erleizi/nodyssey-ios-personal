@@ -60,6 +60,23 @@ internal fun EntryProviderScope<NavKey>.spaceEntries(nav: StackEntryScope) = wit
         )
     }
 
+    entry<CommentBookmarksKey> {
+        io.github.nodyssey.ui.postdetail.CommentBookmarksRoute(
+            store = container.commentBookmarkStore,
+            onBack = { backStack.removeLastOrNull() },
+            onOpenComment = { bookmark ->
+                backStack.add(
+                    PostDetailKey(
+                        postId = bookmark.postId,
+                        floor = bookmark.floor.toString(),
+                        page = bookmark.page,
+                        commentId = bookmark.commentId,
+                    ),
+                )
+            },
+        )
+    }
+
     entry<BookmarksKey> {
         val viewModel: BookmarksViewModel =
             viewModel(factory = BookmarksViewModel.factory(container))

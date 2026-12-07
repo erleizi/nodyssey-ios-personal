@@ -137,6 +137,9 @@ fun BlockListRoute(
         onRegexChange = titleViewModel::setRegex,
         onAddRule = titleViewModel::add,
         onRemoveRule = titleViewModel::remove,
+        onHighlightInputChange = titleViewModel::onHighlightInputChange,
+        onAddHighlight = titleViewModel::addHighlight,
+        onRemoveHighlight = titleViewModel::removeHighlight,
         modifier = modifier,
     )
 }
@@ -176,6 +179,9 @@ fun BlockListScreen(
     onAddRule: () -> Unit,
     onRemoveRule: (TitleBlockRule) -> Unit,
     modifier: Modifier = Modifier,
+    onHighlightInputChange: (String) -> Unit = {},
+    onAddHighlight: () -> Unit = {},
+    onRemoveHighlight: (String) -> Unit = {},
 ) {
     val appBarState = rememberOneHandAppBarState()
     val tabs = BlockTab.entries
@@ -248,7 +254,7 @@ fun BlockListScreen(
                                 onOpenUser = onOpenUser,
                             )
 
-                        BlockTab.TITLES ->
+                        BlockTab.TITLES -> {
                             TitleRulesContent(
                                 state = titleState,
                                 onInputChange = onRuleInputChange,
@@ -256,6 +262,14 @@ fun BlockListScreen(
                                 onAdd = onAddRule,
                                 onRemove = onRemoveRule,
                             )
+                            io.github.nodyssey.ui.settings.TitleHighlightRulesSection(
+                                keywords = titleState.highlightKeywords,
+                                input = titleState.highlightInput,
+                                onInputChange = onHighlightInputChange,
+                                onAdd = onAddHighlight,
+                                onRemove = onRemoveHighlight,
+                            )
+                        }
                     }
                 }
             }

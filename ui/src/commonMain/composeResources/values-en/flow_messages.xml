@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flow_messages_filter">Filter by nickname, UID or note</string>
+    <string name="flow_messages_no_match">No matching conversations. Clear the filter to show all messages.</string>
+    <string name="flow_messages_pin">Pin on this device</string>
+    <string name="flow_messages_unpin">Unpin on this device</string>
+    <string name="flow_messages_note">Edit user note</string>
+    <string name="flow_messages_actions">Conversation actions</string>
+    <string name="flow_messages_failed">Could not save the local pin. Please try again.</string>
+</resources>

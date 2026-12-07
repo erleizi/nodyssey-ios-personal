@@ -138,7 +138,13 @@ fun MainNavigation(
         }
     }
     val notificationsViewModel: NotificationsViewModel =
-        viewModel(factory = NotificationsViewModel.factory(container))
+        viewModel(
+            factory = NotificationsViewModel.factory(
+                container,
+                conversationOrganizerStore = container.conversationOrganizerStore,
+                userNoteStore = container.userNoteStore,
+            ),
+        )
     val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
     // The tab badge is only as fresh as the last count fetch, and nothing used to fetch again once
     // the app was running. This root outlives every tab, so its ON_RESUME is "the app came back to

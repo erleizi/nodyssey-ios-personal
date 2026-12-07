@@ -99,6 +99,7 @@ import io.github.nodyssey.data.composer.ImageAttachment
 import io.github.nodyssey.data.composer.PickedImage
 import io.github.nodyssey.data.contentPreview
 import io.github.nodyssey.ui.common.SiteErrorState
+import io.github.nodyssey.ui.common.UserNoteTag
 import io.github.nodyssey.ui.common.webViewUrl
 import io.github.nodyssey.ui.composer.AttachmentTray
 import io.github.nodyssey.ui.composer.HostedImagePickerSheet
@@ -503,6 +504,7 @@ private fun ThreadTopBar(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                 )
+                                if (state.userName != MessageConversation.SYSTEM_NAME) UserNoteTag(state.uid)
                                 state.level?.let { level ->
                                     if (level in 0..1) {
                                         BadgeChip(text = "Lv.$level", tone = BadgeTone.Warning)

@@ -1,0 +1,34 @@
+<resources>
+    <string name="vps_calculator_title">VPS 剩餘價值計算</string>
+    <string name="vps_calculator_privacy">本機計算；僅查詢所選幣別的公開參考匯率，不上傳文章或價格。</string>
+    <string name="vps_renewal_price">每週期續費價格</string>
+    <string name="vps_source_currency">續費幣別</string>
+    <string name="vps_target_currency">結果及售價幣別</string>
+    <string name="vps_cycle_days">付款週期（天，可修改）</string>
+    <string name="vps_cycle_note">快捷週期以固定 30／90／180／365 天估算；閏年或實際帳期不同可修改天數。</string>
+    <string name="vps_expiry">到期日期（YYYY-MM-DD）</string>
+    <string name="vps_pick_date">選擇到期日期</string>
+    <string name="vps_today">計算日期：%1$s（本機日期）</string>
+    <string name="vps_selling_price">對方售價（選填）</string>
+    <string name="vps_auto_rate">自動取得參考匯率</string>
+    <string name="vps_rate">匯率：1 %1$s = ? %2$s</string>
+    <string name="vps_loading">正在取得參考匯率…</string>
+    <string name="vps_refresh">重新整理匯率</string>
+    <string name="vps_manual_rate">手動匯率（切換幣別後需重新輸入）</string>
+    <string name="vps_rate_source">來源：%1$s · 匯率日期：%2$s</string>
+    <string name="vps_rate_reference">參考匯率不是即時成交價；週末及假日可能沿用最近公布值，銀行手續費另計。</string>
+    <string name="vps_rate_cached">使用本機快取的參考匯率</string>
+    <string name="vps_rate_failed_cached">重新整理失敗，目前使用上次快取；請核對匯率日期，或手動輸入。</string>
+    <string name="vps_rate_failed">匯率取得失敗。可以重試，或關閉自動取得後手動輸入。</string>
+    <string name="vps_input_hint">輸入有效的續費價格、週期、到期日和匯率後自動計算；售價須使用結果幣別。</string>
+    <string name="vps_result">剩餘 %1$d 天 · 剩餘價值 %2$s %3$s</string>
+    <string name="vps_premium">溢價／折價：%1$s %2$s（%3$s）</string>
+    <string name="vps_no_percent">剩餘價值為零，不計算百分比</string>
+    <string name="vps_capped">到期日超過一個付款週期，僅計算一個週期。多週期付款請調整週期與總價。</string>
+    <string name="vps_copy">複製計算結果</string>
+    <string name="vps_done">確定</string>
+    <string name="vps_cancel">取消</string>
+    <string name="vps_manual_label">匯率：%1$s（手動）</string>
+    <string name="vps_same_currency">相同幣別，匯率固定為 1，無須連線。</string>
+    <string name="vps_formula">依續費價 × 匯率 × 剩餘天數 ÷ 週期天數估算；不含手續費、遷移費或商家退款規則。</string>
+</resources>

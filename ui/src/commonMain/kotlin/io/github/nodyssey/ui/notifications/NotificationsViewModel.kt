@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.nodyssey.data.ConversationOrganizerStore
 import io.github.nodyssey.data.ForumNotification
 import io.github.nodyssey.data.MessageConversation
 import io.github.nodyssey.data.MessageRepository
@@ -12,8 +13,12 @@ import io.github.nodyssey.data.NotificationCategory
 import io.github.nodyssey.data.NotificationCounts
 import io.github.nodyssey.data.NotificationRepository
 import io.github.nodyssey.data.NotificationTab
+import io.github.nodyssey.data.PinnedConversation
 import io.github.nodyssey.data.SearchRepository
+import io.github.nodyssey.data.UserNoteStore
 import io.github.nodyssey.data.UserSearchResult
+import io.github.nodyssey.data.filterConversations
+import io.github.nodyssey.data.organizeConversations
 import io.github.nodyssey.data.session.SessionRepository
 import io.github.nodyssey.di.AppContainer
 import io.github.nodyssey.ui.postlist.toSiteError
@@ -26,10 +31,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class NotificationsViewModel(
     private val repository: NotificationRepository,
@@ -37,19 +45,39 @@ class NotificationsViewModel(
     private val search: SearchRepository,
     private val session: SessionRepository,
     private val clock: AppClock,
+    private val conversationOrganizerStore: ConversationOrganizerStore? = null,
+    userNoteStore: UserNoteStore? = null,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow(NotificationsUiState(isSignedIn = session.state.value.isSignedIn))
     val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private var pickerJob: Job? = null
+    private val pinMutex = Mutex()
+
+    val canOrganizeConversations: Boolean get() = conversationOrganizerStore != null
 
     init {
+        conversationOrganizerStore?.pins
+            ?.onEach { pins -> _uiState.update { it.copy(pinnedConversations = pins) } }
+            ?.launchIn(viewModelScope)
+        userNoteStore?.notes
+            ?.onEach { notes -> _uiState.update { it.copy(userNotes = notes) } }
+            ?.launchIn(viewModelScope)
         session.state
             .distinctUntilChangedBy { it.generation }
             .onEach { value ->
+                loadJob?.cancel()
+                pickerJob?.cancel()
                 _uiState.update {
-                    if (value.isSignedIn) it.copy(isSignedIn = true) else NotificationsUiState()
+                    if (value.isSignedIn) {
+                        it.copy(isSignedIn = true)
+                    } else {
+                        NotificationsUiState(
+                            pinnedConversations = it.pinnedConversations,
+                            userNotes = it.userNotes,
+                        )
+                    }
                 }
                 // Signing out has to empty the badge at the source too, or the counts the previous
                 // account was carrying stay in the repository waiting to be re-emitted.
@@ -105,6 +133,7 @@ class NotificationsViewModel(
                     state.copy(
                         items = loadedItems.getOrElse { state.items },
                         conversations = loadedConversations.getOrElse { state.conversations },
+                        conversationsLoaded = state.conversationsLoaded || loadedConversations.isSuccess,
                         isLoading = false,
                         errors =
                         buildMap {
@@ -217,6 +246,36 @@ class NotificationsViewModel(
         }
     }
 
+    fun updateConversationFilter(query: String) {
+        _uiState.update { it.copy(conversationFilter = query) }
+    }
+
+    fun toggleConversationPin(conversation: MessageConversation) {
+        if (conversation.isSystem || !session.state.value.isSignedIn) return
+        togglePin(PinnedConversation(conversation.uid, conversation.userName, conversation.avatarUrl))
+    }
+
+    fun toggleRecipientPin(user: UserSearchResult) {
+        if (!session.state.value.isSignedIn) return
+        togglePin(PinnedConversation(user.uid, user.name, user.avatarUrl))
+    }
+
+    private fun togglePin(contact: PinnedConversation) {
+        val store = conversationOrganizerStore ?: return
+        viewModelScope.launch {
+            val result = runCatchingExceptCancellation {
+                pinMutex.withLock {
+                    if (store.pins.first().any { it.uid == contact.uid }) {
+                        store.unpin(contact.uid)
+                    } else {
+                        store.pin(contact)
+                    }
+                }
+            }
+            _uiState.update { it.copy(organizationFailed = result.isFailure) }
+        }
+    }
+
     fun showNewConversation() {
         _uiState.update { it.copy(newConversation = NewConversationState(isVisible = true)) }
     }
@@ -268,7 +327,11 @@ class NotificationsViewModel(
         /** How recent "recent enough" is; see [refreshIfStale]. */
         private const val REFRESH_THROTTLE_MILLIS = 30_000L
 
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
+        fun factory(
+            container: AppContainer,
+            conversationOrganizerStore: ConversationOrganizerStore? = null,
+            userNoteStore: UserNoteStore? = null,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
                     NotificationsViewModel(
@@ -277,6 +340,8 @@ class NotificationsViewModel(
                         search = container.searchRepository,
                         session = container.sessionRepository,
                         clock = container.clock,
+                        conversationOrganizerStore = conversationOrganizerStore,
+                        userNoteStore = userNoteStore,
                     )
                 }
             }
@@ -309,7 +374,19 @@ data class NotificationsUiState(
     /** Stamped when the list loaded, so relative labels stay stable across recomposition. */
     val nowMillis: Long = 0L,
     val newConversation: NewConversationState = NewConversationState(),
+    val pinnedConversations: List<PinnedConversation> = emptyList(),
+    val userNotes: Map<Long, String> = emptyMap(),
+    val conversationFilter: String = "",
+    val conversationsLoaded: Boolean = false,
+    val organizationFailed: Boolean = false,
 ) {
+    /** Filtering never changes the source list or the loading/error/account-empty decisions. */
+    val organizedConversations: List<MessageConversation>
+        get() = organizeConversations(conversations, pinnedConversations, includeContacts = isSignedIn && conversationsLoaded)
+
+    val visibleConversations: List<MessageConversation>
+        get() = filterConversations(organizedConversations, conversationFilter, userNotes)
+
     val hasUnread: Boolean
         get() = items.any(ForumNotification::isUnread) || conversations.any { it.unreadCount > 0 }
 
@@ -321,5 +398,5 @@ data class NotificationsUiState(
         get() = errors[selectedTab]
 
     fun isEmptyOf(tab: NotificationTab): Boolean =
-        if (tab == NotificationTab.MESSAGES) conversations.isEmpty() else items.isEmpty()
+        if (tab == NotificationTab.MESSAGES) organizedConversations.isEmpty() else items.isEmpty()
 }

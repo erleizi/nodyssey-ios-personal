@@ -173,6 +173,7 @@ internal fun EntryProviderScope<NavKey>.tabRootEntries(nav: StackEntryScope) = w
                 // — filters over the whole collection, multi-select, offline downloads — are
                 // about the collection rather than about a profile.
                 collections = { backStack.add(BookmarksKey) },
+                commentBookmarks = { backStack.add(CommentBookmarksKey) },
                 history = { backStack.add(ReadHistoryKey) },
                 following = { backStack.add(FollowKey()) },
                 followers = { backStack.add(FollowKey(showFollowers = true)) },

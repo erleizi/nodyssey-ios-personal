@@ -29,6 +29,7 @@ class PersonalProfileMenuTest {
         showProfile(
             ProfileDestinations(
                 collections = { visited += "收藏" },
+                commentBookmarks = { visited += "评论收藏" },
                 history = { visited += "浏览历史" },
                 blockList = { visited += "屏蔽" },
                 accountSettings = { visited += "账号设置" },
@@ -42,7 +43,7 @@ class PersonalProfileMenuTest {
                 themeSettings = { visited += "主题外观" },
             ),
         )
-        val common = listOf("收藏", "浏览历史", "屏蔽", "账号设置")
+        val common = listOf("收藏", "评论收藏", "浏览历史", "屏蔽", "账号设置")
         common.forEach { composeRule.onNodeWithText(it).performScrollTo().performClick() }
         composeRule.onNodeWithText("更多功能").performScrollTo()
         optional.forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }

@@ -8,10 +8,13 @@ import io.github.nodyssey.data.local.TrackedThreadEntity
 import io.github.nodyssey.data.local.UserNoteDao
 import io.github.nodyssey.data.local.UserNoteEntity
 import io.github.nodyssey.model.PostSummary
+import io.github.nodyssey.model.TitleHighlights
 import io.github.nodyssey.model.TitleKeywordKind
 import io.github.plaza.core.AppClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 备注: the reader's own line about a member, keyed by uid.
@@ -49,7 +52,8 @@ class UserNoteStore(
  * The words the reader watches thread titles for — to hide them ([TitleKeywordKind.BLOCK]) or to be
  * told about them ([TitleKeywordKind.ALERT]).
  *
- * Stored lower-cased, because that is the form the feed query and the alert poll both match against.
+ * Blocking and alert words are lower-cased for their existing SQL/poll matching. Optional highlights
+ * keep the original Unicode literal under [TitleKeywordKind.HIGHLIGHT], never queried as either.
  */
 class TitleKeywordStore(
     private val dao: TitleKeywordDao,
@@ -59,11 +63,29 @@ class TitleKeywordStore(
 
     suspend fun current(kind: TitleKeywordKind): List<String> = dao.list(kind).map { it.keyword }
 
+    /** Ordinary-feed highlights, stored separately from blocking and notification keywords. */
+    val highlightKeywords: Flow<List<String>> = keywords(TitleKeywordKind.HIGHLIGHT)
+
+    private val highlightEdits = Mutex()
+
+    /** Empty rules mean off. Keep original Unicode text instead of length-changing case folding. */
+    suspend fun addHighlight(keyword: String): Boolean = highlightEdits.withLock {
+        val literal = TitleHighlights.normalize(keyword) ?: return@withLock false
+        val current = current(TitleKeywordKind.HIGHLIGHT)
+        if (current.any { it.equals(literal, ignoreCase = true) }) return@withLock true
+        if (current.size >= TitleHighlights.MAX_RULES) return@withLock false
+        dao.insert(TitleKeywordEntity(kind = TitleKeywordKind.HIGHLIGHT, keyword = literal, addedAtMillis = clock.nowMillis()))
+        true
+    }
+
+    suspend fun removeHighlight(keyword: String) = remove(TitleKeywordKind.HIGHLIGHT, keyword)
+
     /** False when [keyword] is blank once normalized — nothing was added. */
     suspend fun add(
         kind: TitleKeywordKind,
         keyword: String,
     ): Boolean {
+        if (kind == TitleKeywordKind.HIGHLIGHT) return addHighlight(keyword)
         val normalized = normalizeKeyword(keyword) ?: return false
         dao.insert(TitleKeywordEntity(kind = kind, keyword = normalized, addedAtMillis = clock.nowMillis()))
         return true

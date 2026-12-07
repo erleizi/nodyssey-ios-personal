@@ -6,6 +6,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
@@ -21,6 +25,7 @@ import io.github.nodyssey.ui.postdetail.PostDetailRoute
 import io.github.nodyssey.ui.postdetail.PostDetailViewModel
 import io.github.nodyssey.ui.stardust.StardustReceiveCard
 import io.github.nodyssey.ui.stardust.StardustReceiveViewModel
+import io.github.nodyssey.ui.tools.VpsCalculatorSheet
 import io.github.nodyssey.ui.viewer.ImageViewerScreen
 import io.github.nodyssey.ui.viewer.ImageViewerViewModel
 import io.github.nodyssey.ui.viewer.rememberImageGallerySaver
@@ -92,6 +97,8 @@ internal fun EntryProviderScope<NavKey>.threadEntries(nav: StackEntryScope) = wi
                     initialFloor = key.floor,
                     initialPage = key.page,
                     preview = key.preview,
+                    commentBookmarkStore = container.commentBookmarkStore,
+                    initialCommentId = key.commentId,
                 ),
             )
         // Its own ViewModel, keyed the same way: an unsent reply belongs to one thread
@@ -101,8 +108,11 @@ internal fun EntryProviderScope<NavKey>.threadEntries(nav: StackEntryScope) = wi
                 key = "reply-${key.postId}",
                 factory = ReplyComposerViewModel.factory(container, key.postId),
             )
+        var showVpsCalculator by rememberSaveable { mutableStateOf(false) }
+        val calculatorStateHolder = rememberSaveableStateHolder()
         PostDetailRoute(
             viewModel = viewModel,
+            onCalculateVps = { showVpsCalculator = true },
             replyViewModel = replyViewModel,
             // By identity: the stack hands the entry this very key, and an equal key further down
             // is a different page.
@@ -147,6 +157,15 @@ internal fun EntryProviderScope<NavKey>.threadEntries(nav: StackEntryScope) = wi
             },
             shareImage = rememberShareImage(container.dispatchers),
         )
+        if (showVpsCalculator) {
+            calculatorStateHolder.SaveableStateProvider("vps-calculator") {
+                VpsCalculatorSheet(
+                    repository = container.referenceExchangeRateRepository,
+                    clock = container.clock,
+                    onDismiss = { showVpsCalculator = false },
+                )
+            }
+        }
     }
 
     entry<PostComposerKey> { key ->

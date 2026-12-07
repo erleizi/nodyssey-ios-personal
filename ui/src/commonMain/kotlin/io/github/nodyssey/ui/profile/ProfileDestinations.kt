@@ -23,6 +23,8 @@ data class ProfileDestinations(
     val topics: () -> Unit = {},
     val comments: () -> Unit = {},
     val collections: () -> Unit = {},
+    /** Device-local saved replies, independent of server-side post collections. */
+    val commentBookmarks: () -> Unit = {},
     val history: () -> Unit = {},
     val following: () -> Unit = {},
     val followers: () -> Unit = {},

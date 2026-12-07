@@ -60,7 +60,10 @@ class PostListViewModel(
      * spending a request of its own on a 40dp picture.
      */
     account: Flow<HomeAccount?> = flowOf(null),
+    titleKeywordStore: io.github.nodyssey.data.TitleKeywordStore? = null,
 ) : ViewModel() {
+    internal val preview = PostPreviewController(repository, viewModelScope)
+    val titleHighlightKeywords: Flow<List<String>> = titleKeywordStore?.highlightKeywords ?: flowOf(emptyList())
     private val _uiState = MutableStateFlow(PostListUiState())
     val uiState: StateFlow<PostListUiState> = _uiState.asStateFlow()
 
@@ -199,6 +202,7 @@ class PostListViewModel(
         session
             .distinctUntilChangedBy { it.generation }
             .onEach { sessionState ->
+                preview.dismiss()
                 val isInitial = feedGeneration.value < 0
                 val cleared =
                     repository.reconcileSession(
@@ -311,6 +315,7 @@ class PostListViewModel(
                                     flowOf(null)
                                 }
                             },
+                        titleKeywordStore = container.titleKeywordStore,
                     )
                 }
             }

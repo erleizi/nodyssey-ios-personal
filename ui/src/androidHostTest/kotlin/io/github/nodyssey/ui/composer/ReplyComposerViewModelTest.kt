@@ -1,5 +1,7 @@
 package io.github.nodyssey.ui.composer
 
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.text.TextRange
 import io.github.nodyssey.data.MutableClock
 import io.github.nodyssey.data.ProfileRepository
 import io.github.nodyssey.data.UserProfile
@@ -47,6 +49,27 @@ class ReplyComposerViewModelTest {
     fun tearDown() {
         viewModels.clear(dispatcher.scheduler)
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `quick phrase replacement saves the current draft without ever submitting it`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.open()
+        advanceUntilIdle()
+        viewModel.bodyState.typeText("before OLD after")
+        viewModel.bodyState.edit { selection = TextRange(7, 10) }
+        insertQuickPhrase(viewModel.bodyState, "新🙂\n")
+        Snapshot.sendApplyNotifications()
+        advanceUntilIdle()
+
+        assertEquals("before 新🙂\n after", repository.saved[1L]?.body)
+        assertNull(repository.submission)
+        assertTrue(viewModel.uiState.value.visible)
+        viewModel.close()
+        val restored = viewModel()
+        restored.open()
+        advanceUntilIdle()
+        assertEquals("before 新🙂\n after", restored.bodyState.text.toString())
     }
 
     private val viewModels = ViewModels()

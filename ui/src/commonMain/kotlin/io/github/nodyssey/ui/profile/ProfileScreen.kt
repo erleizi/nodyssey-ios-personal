@@ -134,6 +134,7 @@ import io.github.nodyssey.ui.resources.profile_tile_theme
 import io.github.nodyssey.ui.resources.profile_tile_topics
 import io.github.nodyssey.ui.resources.profile_tools
 import io.github.nodyssey.ui.resources.settings_title
+import io.github.nodyssey.ui.resources.thread_comment_bookmarks
 import io.github.plaza.designsys.component.LayerCard
 import io.github.plaza.designsys.component.LayerCardGap
 import io.github.plaza.designsys.component.LayerPageGutter
@@ -647,6 +648,7 @@ private fun profileSections(destinations: ProfileDestinations): List<ProfileSect
                 ProfileTile(Res.string.profile_tile_topics, PlazaIcons.Article, destinations.topics),
                 ProfileTile(Res.string.profile_tile_comments, PlazaIcons.ChatBubble, destinations.comments),
                 ProfileTile(Res.string.profile_tile_collections, PlazaIcons.Bookmark, destinations.collections),
+                ProfileTile(Res.string.thread_comment_bookmarks, PlazaIcons.Bookmark, destinations.commentBookmarks),
                 ProfileTile(Res.string.profile_tile_history, PlazaIcons.History, destinations.history),
                 ProfileTile(Res.string.profile_tile_following, Icons.Default.Person, destinations.following),
                 ProfileTile(Res.string.profile_tile_followers, PlazaIcons.Group, destinations.followers),
@@ -856,6 +858,7 @@ private fun SignedOutProfile(
                             destinations.providers,
                         ),
                         ProfileTile(Res.string.profile_tools, PlazaIcons.DashboardCustomize, destinations.tools),
+                        ProfileTile(Res.string.thread_comment_bookmarks, PlazaIcons.Bookmark, destinations.commentBookmarks),
                     ),
                 )
             }

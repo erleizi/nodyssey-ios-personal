@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flow_messages_filter">筛选昵称、UID 或备注</string>
+    <string name="flow_messages_no_match">没有匹配的会话。清空筛选可显示全部私信。</string>
+    <string name="flow_messages_pin">在本机置顶</string>
+    <string name="flow_messages_unpin">取消本机置顶</string>
+    <string name="flow_messages_note">编辑用户备注</string>
+    <string name="flow_messages_actions">会话操作</string>
+    <string name="flow_messages_failed">本机置顶保存失败，请重试。</string>
+</resources>

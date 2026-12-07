@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ordinary-feed literal rules are separate from blocking and alerts. Empty means disabled. -->
+    <string name="feed_highlight_title">常驻标题高亮</string>
+    <string name="feed_highlight_footer">仅在首页普通列表标记文字，不屏蔽、不提醒。按原文匹配，不区分大小写，不支持正则；最多 64 个词，每词 60 字符。删除全部词即可关闭。规则只保存在本机。</string>
+    <string name="feed_preview_title">快速预览</string>
+    <string name="feed_preview_close">关闭预览</string>
+    <string name="feed_preview_open">打开完整帖子</string>
+    <string name="feed_preview_cached">已缓存的正文，可能不是最新版本</string>
+    <string name="feed_preview_empty">暂无可显示的首帖文字。图片、投票或受限内容请打开完整帖子查看。</string>
+    <string name="feed_preview_failed">暂时无法读取正文。可以重试，或打开完整帖子。</string>
+    <string name="feed_preview_retry">重试</string>
+    <string name="feed_preview_footer">仅预览首帖前 2400 字符，不标记已读。图片仅显示说明，链接不跳转；完整排版、媒体和回复请打开帖子。关闭后保留列表位置。</string>
+</resources>

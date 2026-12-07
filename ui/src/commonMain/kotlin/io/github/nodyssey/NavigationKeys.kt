@@ -211,6 +211,8 @@ data class PostDetailKey(
     val floor: String? = null,
     val page: Int? = null,
     val preview: ThreadPreview? = null,
+    /** Prefer stable comment identity over a floor which may have changed after deletion. */
+    val commentId: Long? = null,
 ) : NavKey
 
 /**
@@ -289,6 +291,10 @@ data class FollowKey(val showFollowers: Boolean = false) : NavKey
  */
 @Serializable
 data object BookmarksKey : NavKey
+
+/** Local saved comment excerpts, available without a forum login. */
+@Serializable
+data object CommentBookmarksKey : NavKey
 
 /**
  * 浏览历史. Device-local, so unlike almost every other destination here it has no web equivalent to

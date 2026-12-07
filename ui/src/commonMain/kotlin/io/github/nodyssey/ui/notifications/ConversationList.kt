@@ -20,9 +20,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
@@ -30,6 +34,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,11 +50,20 @@ import androidx.compose.ui.unit.dp
 import io.github.nodyssey.data.MessageConversation
 import io.github.nodyssey.data.UserSearchResult
 import io.github.nodyssey.data.contentPreview
+import io.github.nodyssey.ui.common.LocalUserNotes
 import io.github.nodyssey.ui.common.PlazaSheet
+import io.github.nodyssey.ui.common.UserNoteTag
 import io.github.nodyssey.ui.common.describedAsLoading
 import io.github.nodyssey.ui.common.shortMessage
 import io.github.nodyssey.ui.common.siteErrorRecovery
 import io.github.nodyssey.ui.resources.Res
+import io.github.nodyssey.ui.resources.flow_messages_actions
+import io.github.nodyssey.ui.resources.flow_messages_failed
+import io.github.nodyssey.ui.resources.flow_messages_filter
+import io.github.nodyssey.ui.resources.flow_messages_no_match
+import io.github.nodyssey.ui.resources.flow_messages_note
+import io.github.nodyssey.ui.resources.flow_messages_pin
+import io.github.nodyssey.ui.resources.flow_messages_unpin
 import io.github.nodyssey.ui.resources.messages_empty
 import io.github.nodyssey.ui.resources.messages_new_conversation
 import io.github.nodyssey.ui.resources.messages_new_conversation_empty
@@ -96,20 +113,14 @@ internal fun ConversationList(
     bottomInset: Dp,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onFilterChange: (String) -> Unit = {},
+    onTogglePin: ((MessageConversation) -> Unit)? = null,
+    onToggleRecipientPin: ((UserSearchResult) -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize()) {
-        if (state.conversations.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.messages_empty),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.Center),
-            )
-        } else {
-            // fillMaxSize, or the list is only as tall as the rows in it — and 私信 is a short list.
-            // Everything below the last row would then be a dead strip that dispatches no scroll,
-            // so a pull down there could neither bring 单手模式's title back nor reach the refresh.
-            val (pinned, others) = state.conversations.partition(MessageConversation::isSystem)
+        run {
+            // Filtered rows are only a projection; source loading/account-empty state is unchanged.
+            val (pinned, others) = state.visibleConversations.partition(MessageConversation::isSystem)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
@@ -121,6 +132,28 @@ internal fun ConversationList(
                     bottom = FAB_CLEARANCE + bottomInset,
                 ),
             ) {
+                item(key = "conversation-filter") {
+                    OutlinedTextField(
+                        value = state.conversationFilter,
+                        onValueChange = onFilterChange,
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.flow_messages_filter)) },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm),
+                    )
+                }
+                if (state.organizationFailed) {
+                    item(key = "organization-error") {
+                        Text(stringResource(Res.string.flow_messages_failed), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (state.visibleConversations.isEmpty()) {
+                    item(key = "conversation-empty") {
+                        Text(
+                            stringResource(if (state.conversationFilter.isBlank()) Res.string.messages_empty else Res.string.flow_messages_no_match),
+                            modifier = Modifier.padding(Spacing.lg),
+                        )
+                    }
+                }
                 // Each pinned conversation is a card on its own, so a second one — which the site
                 // has never sent — would still not be drawn as the first row of the member list.
                 items(pinned, key = MessageConversation::uid) { conversation ->
@@ -151,6 +184,8 @@ internal fun ConversationList(
                             last = index == others.lastIndex,
                             nowMillis = state.nowMillis,
                             onClick = { onConversationClick(conversation) },
+                            manuallyPinned = state.pinnedConversations.any { it.uid == conversation.uid },
+                            onTogglePin = onTogglePin?.let { { it(conversation) } },
                         )
                     }
                 }
@@ -177,6 +212,8 @@ internal fun ConversationList(
             onRecipientClick = onRecipientClick,
             onSignIn = onSignIn,
             onVerify = onVerify,
+            pinnedUids = state.pinnedConversations.mapTo(mutableSetOf()) { it.uid },
+            onTogglePin = onToggleRecipientPin,
         )
     }
 }
@@ -195,6 +232,8 @@ private fun ConversationRow(
     nowMillis: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    manuallyPinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
 ) {
     val isUnread = conversation.unreadCount > 0
     GroupedListItem(
@@ -203,6 +242,11 @@ private fun ConversationRow(
         onClick = onClick,
         modifier = modifier,
         leadingContent = { ConversationAvatar(conversation) },
+        trailingContent = if (conversation.isSystem) {
+            null
+        } else {
+            { ConversationActions(conversation.uid, conversation.userName, manuallyPinned, onTogglePin) }
+        },
         // The stamp rides the name's line and the count the snippet's, rather than stacking both in
         // a trailing column: that column is centred on the row, so a row with no badge dropped its
         // stamp to half-way between the two lines and the column of times stopped lining up.
@@ -222,7 +266,8 @@ private fun ConversationRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (conversation.isSystem) {
+                    if (!conversation.isSystem) UserNoteTag(conversation.uid)
+                    if (conversation.isSystem || manuallyPinned) {
                         Icon(
                             PlazaIcons.PushPin,
                             contentDescription = stringResource(Res.string.messages_pinned),
@@ -257,6 +302,40 @@ private fun ConversationRow(
             }
         },
     )
+}
+
+@Composable
+private fun ConversationActions(
+    uid: Long,
+    name: String,
+    pinned: Boolean,
+    onTogglePin: (() -> Unit)?,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val notes = LocalUserNotes.current
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.MoreVert, stringResource(Res.string.flow_messages_actions))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            onTogglePin?.let { toggle ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (pinned) Res.string.flow_messages_unpin else Res.string.flow_messages_pin)) },
+                    onClick = {
+                        expanded = false
+                        toggle()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.flow_messages_note)) },
+                onClick = {
+                    expanded = false
+                    notes.edit(uid, name)
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -311,6 +390,8 @@ private fun NewConversationSheet(
     onRecipientClick: (UserSearchResult) -> Unit,
     onSignIn: () -> Unit,
     onVerify: (String) -> Unit,
+    pinnedUids: Set<Long>,
+    onTogglePin: ((UserSearchResult) -> Unit)?,
 ) {
     PlazaSheet(
         onDismiss = onDismiss,
@@ -385,7 +466,20 @@ private fun NewConversationSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 UserAvatar(url = user.avatarUrl, name = user.name, size = listAvatarSize())
-                                Text(user.name, style = MaterialTheme.typography.bodyLarge)
+                                Column(Modifier.weight(1f)) {
+                                    Text(user.name, style = MaterialTheme.typography.bodyLarge)
+                                    UserNoteTag(user.uid)
+                                }
+                                onTogglePin?.let { toggle ->
+                                    val pinned = user.uid in pinnedUids
+                                    IconButton(onClick = { toggle(user) }) {
+                                        Icon(
+                                            PlazaIcons.PushPin,
+                                            stringResource(if (pinned) Res.string.flow_messages_unpin else Res.string.flow_messages_pin),
+                                            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

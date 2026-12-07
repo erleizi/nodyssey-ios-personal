@@ -4,6 +4,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,6 +125,7 @@ import io.github.nodyssey.ui.resources.action_create_post
 import io.github.nodyssey.ui.resources.action_sort
 import io.github.nodyssey.ui.resources.action_switch_site
 import io.github.nodyssey.ui.resources.feed_page_size_note
+import io.github.nodyssey.ui.resources.feed_preview_title
 import io.github.nodyssey.ui.resources.home_search_hint
 import io.github.nodyssey.ui.resources.page_jump_newest
 import io.github.nodyssey.ui.resources.post_badge_pinned
@@ -185,7 +187,12 @@ fun PostListRoute(
     reselectRequests: Int = 0,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val highlights by viewModel.titleHighlightKeywords.collectAsStateWithLifecycle(initialValue = emptyList())
+    val preview by viewModel.preview.state.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) { onDispose { viewModel.preview.dismiss() } }
     PostListScreen(
+        titleHighlightKeywords = highlights,
+        onPostLongClick = viewModel.preview::show,
         state = state,
         // One stream per board, so the page sliding in beside the selected one has rows of its own.
         postsFor = { slug -> viewModel.feed(slug).collectAsLazyPagingItems() },
@@ -209,6 +216,14 @@ fun PostListRoute(
         onNavigationBarHiddenChanged = onNavigationBarHiddenChanged,
         reselectRequests = reselectRequests,
     )
+    preview?.let {
+        PostPreviewSheet(
+            state = it,
+            onDismiss = viewModel.preview::dismiss,
+            onRetry = viewModel.preview::retry,
+            onOpenFull = { viewModel.preview.openFull(onPostClick) },
+        )
+    }
 }
 
 /**
@@ -263,6 +278,8 @@ fun PostListScreen(
      * lets two taps in a row read as two requests without the host having to clear a flag afterwards.
      */
     reselectRequests: Int = 0,
+    titleHighlightKeywords: List<String> = emptyList(),
+    onPostLongClick: ((FeedPost) -> Unit)? = null,
 ) {
     /*
      * 左右滑动切换板块.
@@ -640,6 +657,8 @@ fun PostListScreen(
                     posts = postsFor(board.slug),
                     listState = feedStates.listState(board.slug, state.sort),
                     onPostClick = onPostClick,
+                    onPostLongClick = onPostLongClick,
+                    titleHighlightKeywords = titleHighlightKeywords,
                     onSignInClick = onSignInClick,
                     onRecoverInBrowser = onRecoverInBrowser,
                     onBrowseElsewhere = { onBoardClick(null) },
@@ -720,6 +739,8 @@ private fun BoardFeed(
     topBarScrollBehavior: TopAppBarScrollBehavior,
     /** The bottom bar's height, which the list scrolls under rather than stopping at. */
     bottomInset: Dp,
+    onPostLongClick: ((FeedPost) -> Unit)?,
+    titleHighlightKeywords: List<String>,
 ) {
     val refreshState = posts.loadState.refresh
     val appendState = posts.loadState.append
@@ -815,6 +836,8 @@ private fun BoardFeed(
                                     PostRow(
                                         post = post,
                                         onClick = { onPostClick(post) },
+                                        onLongClick = onPostLongClick?.let { preview -> { preview(post) } },
+                                        titleHighlightKeywords = titleHighlightKeywords,
                                         sharedWithThread = true,
                                     )
                             }
@@ -1261,15 +1284,29 @@ internal fun PostRow(
      * moment is a state the shared-element machinery has no answer for.
      */
     sharedWithThread: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    titleHighlightKeywords: List<String> = emptyList(),
 ) {
     val summary = post.summary
     if (summary.isPinned) {
-        PinnedRow(summary.title, onClick, modifier)
+        PinnedRow(summary.title, onClick, modifier, onLongClick, titleHighlightKeywords)
         return
     }
+    val previewLabel = stringResource(Res.string.feed_preview_title)
     LayerCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        onClick = onClick.takeIf { onLongClick == null },
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+            if (onLongClick == null) {
+                Modifier
+            } else {
+                Modifier.combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = previewLabel,
+                    role = Role.Button,
+                )
+            },
+        ),
         contentPadding = PostCardPadding,
         verticalArrangement = Arrangement.spacedBy(PostCardLineGap),
     ) {
@@ -1310,7 +1347,7 @@ internal fun PostRow(
             PostBadges(summary, showAward = showAwardBadge)
         }
         Text(
-            text = summary.title,
+            text = highlightedFeedTitle(summary.title, titleHighlightKeywords),
             style = postCardTitleStyle(),
             color = if (post.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
@@ -1396,13 +1433,20 @@ private fun PinnedRow(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    titleHighlightKeywords: List<String> = emptyList(),
 ) = CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    val previewLabel = stringResource(Res.string.feed_preview_title)
     Surface(
-        onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth().heightIn(min = 36.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 36.dp).combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onLongClickLabel = previewLabel,
+            role = Role.Button,
+        ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
@@ -1416,7 +1460,7 @@ private fun PinnedRow(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = title,
+                text = highlightedFeedTitle(title, titleHighlightKeywords),
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

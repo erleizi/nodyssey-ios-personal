@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thread_comment_bookmarks">评论收藏</string>
+    <string name="thread_comment_bookmarks_here">本帖评论收藏</string>
+    <string name="thread_comment_bookmarks_local">仅保存在本设备；独立于帖子收藏。摘录不是完整离线副本。</string>
+    <string name="thread_comment_bookmarks_empty">还没有收藏评论</string>
+    <string name="thread_comment_bookmark_add">收藏这条评论</string>
+    <string name="thread_comment_bookmark_remove">取消评论收藏</string>
+    <string name="thread_comment_bookmark_failed">未能保存更改；原有评论收藏未被清空，请重试。</string>
+    <string name="thread_comment_bookmark_open">打开评论</string>
+    <string name="thread_comment_bookmark_remove_named">移除 %1$s · #%2$d 的收藏</string>
+    <string name="thread_only_original_poster">只看楼主（已加载）</string>
+    <string name="thread_show_all_loaded">显示全部已加载回复</string>
+    <string name="thread_original_poster_scope">仅筛选已加载的 %1$d 条回复，显示 %2$d 条；未自动加载全帖。楼层编号保持不变。</string>
+    <string name="thread_original_poster_empty">已加载范围内没有楼主回复，可关闭筛选或使用页码加载其他页。</string>
+    <string name="thread_reply_expand">展开完整回复</string>
+    <string name="thread_reply_collapse">收起长回复</string>
+    <string name="thread_reply_collapsed">长回复已自动折叠；复制与引用仍使用完整内容。</string>
+    <string name="thread_quote_context">引用上下文 · %1$s</string>
+    <string name="thread_quote_loaded_only">上下文仅使用已加载或缓存内容，不会自动请求全帖。</string>
+    <string name="thread_quote_unavailable">这层楼尚未加载或已被删除。可明确跳转到该楼层所在页查看。</string>
+    <string name="thread_quote_jump">跳转到原楼层</string>
+    <string name="thread_context_close">关闭</string>
+    <string name="thread_saved_comment_missing">保存的评论不在这一页，可能已移动或删除。已定位至保存的页，不会将同楼层的其他评论当作原评论。</string>
+    <string name="thread_comment_bookmark_open_named">打开 %1$s · #%2$d 的评论（%3$s）</string>
+</resources>

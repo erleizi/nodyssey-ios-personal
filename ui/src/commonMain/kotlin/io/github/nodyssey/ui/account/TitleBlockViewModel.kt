@@ -28,8 +28,10 @@ class TitleBlockViewModel(
     private val form = MutableStateFlow(TitleBlockForm())
 
     val uiState: StateFlow<TitleBlockUiState> =
-        combine(store.blockRules, form) { rules, typed ->
+        combine(store.blockRules, store.highlightKeywords, form) { rules, highlights, typed ->
             TitleBlockUiState(
+                highlightKeywords = highlights,
+                highlightInput = typed.highlightInput,
                 rules = rules,
                 input = typed.input,
                 isRegex = typed.isRegex,
@@ -68,6 +70,19 @@ class TitleBlockViewModel(
         viewModelScope.launch { store.removeBlockRule(rule) }
     }
 
+    fun onHighlightInputChange(value: String) = form.update { it.copy(highlightInput = value) }
+
+    fun addHighlight() {
+        val typed = form.value.highlightInput
+        viewModelScope.launch {
+            if (store.addHighlight(typed)) form.update { it.copy(highlightInput = "") }
+        }
+    }
+
+    fun removeHighlight(keyword: String) {
+        viewModelScope.launch { store.removeHighlight(keyword) }
+    }
+
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             viewModelFactory {
@@ -77,6 +92,7 @@ class TitleBlockViewModel(
 }
 
 private data class TitleBlockForm(
+    val highlightInput: String = "",
     val input: String = "",
     val isRegex: Boolean = false,
 )
@@ -87,4 +103,6 @@ data class TitleBlockUiState(
     val isRegex: Boolean = false,
     /** True while the field holds a pattern that would not compile — 添加 is off and the field says why. */
     val invalidPattern: Boolean = false,
+    val highlightKeywords: List<String> = emptyList(),
+    val highlightInput: String = "",
 )

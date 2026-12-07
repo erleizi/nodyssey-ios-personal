@@ -7,7 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.nodyssey.ThreadPreview
 import io.github.nodyssey.core.NodeSeekSite
+import io.github.nodyssey.data.CommentBookmark
+import io.github.nodyssey.data.CommentBookmarkStore
 import io.github.nodyssey.data.FreeChickenLegs
+import io.github.nodyssey.data.NoCommentBookmarks
 import io.github.nodyssey.data.NoReadingPositions
 import io.github.nodyssey.data.PostRepository
 import io.github.nodyssey.data.ProfileRepository
@@ -84,6 +87,8 @@ class PostDetailViewModel(
      */
     private val profiles: ProfileRepository? = null,
     private val clock: AppClock = AppClock.System,
+    private val commentBookmarkStore: CommentBookmarkStore = NoCommentBookmarks,
+    private val initialCommentId: Long? = null,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow(
@@ -92,6 +97,7 @@ class PostDetailViewModel(
                 title = preview?.title.orEmpty(),
                 isAwarded = preview?.isAwarded == true,
                 preview = preview,
+                commentBookmarksAvailable = commentBookmarkStore !== NoCommentBookmarks,
             ),
         )
     val uiState: StateFlow<PostDetailUiState> = _uiState.asStateFlow()
@@ -133,6 +139,7 @@ class PostDetailViewModel(
                         it.copy(
                             title = preview?.title.orEmpty(),
                             body = null,
+                            hasLoadedSnapshot = false,
                             comments = emptyList(),
                             commentPages = emptyList(),
                             firstLoadedPage = 1,
@@ -153,6 +160,7 @@ class PostDetailViewModel(
                     state.copy(
                         title = thread.title,
                         body = thread.body,
+                        hasLoadedSnapshot = true,
                         comments = thread.comments,
                         commentPages = thread.commentPages,
                         firstLoadedPage = thread.firstLoadedPage,
@@ -183,6 +191,10 @@ class PostDetailViewModel(
                 thread.lastFloorNumberIfComplete()?.let { trackedThreads?.advance(postId, it) }
             }
         }
+
+        commentBookmarkStore.bookmarks
+            .onEach { bookmarks -> _uiState.update { it.copy(commentBookmarks = bookmarks) } }
+            .launchIn(viewModelScope)
 
         trackedThreads
             ?.isTracked(postId)
@@ -271,11 +283,11 @@ class PostDetailViewModel(
         // the thread there. Page 1 is only the default, not where every read begins — and a thread
         // the reader has been through before opens where they have not, unless something named a
         // place of its own.
-        val named = initialFloor != null || initialPage != null
+        val named = initialFloor != null || initialPage != null || initialCommentId != null
         val floor = initialFloor ?: firstNewFloor?.takeIf { !named }?.let { "#$it" }
         val start = startPage(floor)
-        if (floor != null || start > 1) {
-            _uiState.update { it.copy(pendingScroll = PendingScroll(start, floor)) }
+        if (floor != null || start > 1 || initialCommentId != null) {
+            _uiState.update { it.copy(pendingScroll = PendingScroll(start, floor, initialCommentId)) }
         }
         // A thread read moments ago needs no request — but only if the page being asked for is
         // one of the pages it cached; freshness says nothing about a page nobody has fetched.
@@ -285,13 +297,17 @@ class PostDetailViewModel(
         }
     }
 
-    /** Where this thread opens: the floor's page, the link's page, or the top. */
+    /** A bookmark's observed page is more accurate than floor arithmetic after deletions. */
     private fun startPage(floor: String? = initialFloor): Int =
-        NodeSeekSite
-            .parseFloorNumber(floor)
-            ?.let(NodeSeekSite::pageOfFloor)
-            ?: initialPage?.coerceAtLeast(1)
-            ?: 1
+        if (initialCommentId != null && initialPage != null) {
+            initialPage.coerceAtLeast(1)
+        } else {
+            NodeSeekSite
+                .parseFloorNumber(floor)
+                ?.let(NodeSeekSite::pageOfFloor)
+                ?: initialPage?.coerceAtLeast(1)
+                ?: 1
+        }
 
     fun refresh() = load(page = _uiState.value.firstLoadedPage, replacesWindow = true)
 
@@ -389,11 +405,26 @@ class PostDetailViewModel(
         load(page = page, replacesWindow = false)
     }
 
+    /** A bookmark's server id is the target; its saved floor/page are only navigation hints. */
+    fun openCommentBookmark(bookmark: CommentBookmark) {
+        if (bookmark.postId != postId) return
+        val state = _uiState.value
+        val loadedIndex = state.comments.indexOfFirst { bookmark.matches(postId, it) }
+        val loaded = state.comments.getOrNull(loadedIndex)
+        val page = state.commentPages.getOrNull(loadedIndex) ?: bookmark.page
+        val floor = loaded?.floor ?: "#${bookmark.floor}"
+        if (!state.hasLoadedSnapshot) {
+            // The library can be opened while the first thread request is still in flight. Its
+            // default totalPages=1 is not evidence that the bookmark's saved page cannot exist.
+            load(page, replacesWindow = true, scrollTo = PendingScroll(page, floor, bookmark.commentId))
+        } else {
+            bringIntoView(page.coerceIn(1, state.totalPages.coerceAtLeast(1)), floor, bookmark.commentId)
+        }
+    }
+
     /**
-     * Scrolls to [floor], loading the page it lives on when it is not on screen.
-     *
-     * The site names a floor without saying where it is — a notification carries `floor_id`, a quote
-     * reference an `#4` anchor — so the page is computed from the floor number.
+     * Scrolls to [floor], loading only its page when it is not on screen.
+     * The site names a floor without saying where it is, so its page is computed from the number.
      */
     fun jumpToFloor(floor: String) {
         val number = NodeSeekSite.parseFloorNumber(floor) ?: return
@@ -466,11 +497,12 @@ class PostDetailViewModel(
     private fun bringIntoView(
         page: Int,
         floor: String?,
+        commentId: Long? = null,
     ) {
         val state = _uiState.value
         val target = page.coerceAtLeast(1)
         if (target > state.totalPages) return
-        val scroll = PendingScroll(target, floor)
+        val scroll = PendingScroll(target, floor, commentId)
         if (target in state.firstLoadedPage..state.lastLoadedPage) {
             _uiState.update { it.copy(pendingScroll = scroll) }
             return
@@ -592,6 +624,44 @@ class PostDetailViewModel(
         }
     }
 
+    /** Local-only: no account and no site collection mutation are involved. */
+    fun toggleCommentBookmark(content: PostContent) {
+        val state = _uiState.value
+        if (!state.commentBookmarksAvailable || state.commentBookmarkPending) return
+        val floor = NodeSeekSite.parseFloorNumber(content.floor)?.takeIf { it > 0 } ?: return
+        val entry = CommentBookmark(
+            postId = postId,
+            floor = floor,
+            commentId = content.commentId?.takeIf { it > 0 },
+            page = state.commentPages.getOrNull(state.comments.indexOfFirst { it === content || it == content })
+                ?: NodeSeekSite.pageOfFloor(floor),
+            threadTitle = state.title,
+            authorName = content.authorName,
+            excerpt = content.nodes.copyableText(),
+            savedAtMillis = clock.nowMillis(),
+        )
+        val existing = state.commentBookmarks.firstOrNull { it.isSameComment(entry) }
+        changeCommentBookmark { if (existing == null) commentBookmarkStore.save(entry) else commentBookmarkStore.remove(existing) }
+    }
+
+    fun removeCommentBookmark(bookmark: CommentBookmark) {
+        if (_uiState.value.commentBookmarkPending) return
+        changeCommentBookmark { commentBookmarkStore.remove(bookmark) }
+    }
+
+    private fun changeCommentBookmark(change: suspend () -> Unit) {
+        _uiState.update { it.copy(commentBookmarkPending = true, commentBookmarkFailed = false) }
+        viewModelScope.launch {
+            runCatchingExceptCancellation { change() }
+                .onSuccess { _uiState.update { it.copy(commentBookmarkPending = false) } }
+                .onFailure { _uiState.update { it.copy(commentBookmarkPending = false, commentBookmarkFailed = true) } }
+        }
+    }
+
+    fun onCommentBookmarkFailureShown() {
+        _uiState.update { it.copy(commentBookmarkFailed = false) }
+    }
+
     fun onTrackMessageShown() {
         _uiState.update { it.copy(trackMessage = null) }
     }
@@ -678,6 +748,8 @@ class PostDetailViewModel(
             initialFloor: String? = null,
             initialPage: Int? = null,
             preview: ThreadPreview? = null,
+            commentBookmarkStore: CommentBookmarkStore = NoCommentBookmarks,
+            initialCommentId: Long? = null,
         ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
@@ -693,6 +765,8 @@ class PostDetailViewModel(
                         container.trackedThreadStore,
                         container.profileRepository,
                         container.clock,
+                        commentBookmarkStore,
+                        initialCommentId,
                     )
                 }
             }
@@ -717,7 +791,13 @@ data class PostDetailUiState(
      */
     val preview: ThreadPreview? = null,
     val body: PostContent? = null,
+    /** Distinguishes a loaded empty page from the initial empty state for precise jump handling. */
+    val hasLoadedSnapshot: Boolean = false,
     val comments: List<PostContent> = emptyList(),
+    val commentBookmarksAvailable: Boolean = false,
+    val commentBookmarks: List<CommentBookmark> = emptyList(),
+    val commentBookmarkPending: Boolean = false,
+    val commentBookmarkFailed: Boolean = false,
     /** The site page each comment came from, index-aligned with [comments]. */
     val commentPages: List<Int> = emptyList(),
     /** The first site page held in [comments] — not always 1, since a jump loads its page alone. */
@@ -817,6 +897,8 @@ data class PendingReaction(
 data class PendingScroll(
     val page: Int,
     val floor: String? = null,
+    /** A saved comment can move floors; never mistake a replacement at its old floor for it. */
+    val commentId: Long? = null,
 )
 
 /**
