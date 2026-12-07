@@ -21,8 +21,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -223,7 +221,7 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
         composeRule.onNodeWithText("选择到期日期").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
-        composeRule.onNode(hasContentDescription("18", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
+        composeRule.onNodeWithText("18", useUnmergedTree = true).performClick()
         composeRule.onNodeWithText("确定").performClick()
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("90").performScrollTo().performClick()
