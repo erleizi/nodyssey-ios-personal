@@ -1,7 +1,6 @@
 package io.github.nodyssey.ui.tools
 
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -9,9 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.printToString
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.HttpRequest
@@ -64,9 +61,7 @@ class VpsCalculatorSheetTest {
             PreferenceDataStoreFactory.create(scope = scope) { File(directory, "rates.preferences_pb") },
             clock,
         )
-        lateinit var observedModel: VpsCalculatorViewModel
         composeRule.setContent {
-            observedModel = viewModel(factory = VpsCalculatorViewModel.factory(repository))
             PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}, clock = clock) }
         }
         composeRule.waitUntil(10_000) {
@@ -84,24 +79,13 @@ class VpsCalculatorSheetTest {
             assertEquals(null, sent.single().body)
         }
         // One explicit refresh must not disable the cache for later currency switches.
-        // Test refresh/cache semantics, independently of IME touch occlusion after price entry.
+        // Invoke the refresh action directly; the wait below must also drain queued Main work.
         composeRule.onNodeWithText("刷新汇率").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
-        try {
-            composeRule.waitUntil(10_000) {
-                synchronized(requests) { requests.size == 2 } &&
-                    composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
-            }
-        } catch (failure: Throwable) {
-            val beforeIdle = synchronized(requests) { requests.map { it.url } }
-            val beforeState = observedModel.rate.value
-            System.err.println("Refresh diagnostics before synchronization: requests=$beforeIdle; state=$beforeState")
-            val tree = runCatching { composeRule.onAllNodes(isRoot(), useUnmergedTree = true).printToString() }.getOrElse { it.toString() }
-            val afterIdle = synchronized(requests) { requests.map { it.url } }
-            throw AssertionError(
-                "Refresh diagnostics: requestsBeforeIdle=$beforeIdle; stateBeforeIdle=$beforeState; " +
-                    "requestsAfterIdle=$afterIdle; stateAfterIdle=${observedModel.rate.value}\n$tree",
-                failure,
-            )
+        composeRule.waitUntil(10_000) {
+            // Always synchronize the Robolectric main queue before checking the IO request count.
+            // Short-circuiting on that count starves the ViewModel's queued Main continuation.
+            val rateVisible = composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            synchronized(requests) { requests.size == 2 } && rateVisible
         }
         composeRule.onNodeWithText("USD").performScrollTo().performClick()
         composeRule.onNodeWithText("EUR").performClick()
