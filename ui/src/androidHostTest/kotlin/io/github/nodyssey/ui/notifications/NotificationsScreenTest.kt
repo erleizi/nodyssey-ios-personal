@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -39,6 +40,14 @@ import org.robolectric.annotation.GraphicsMode
 class NotificationsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun `notification page has a working back arrow instead of an isolated tab root`() {
+        var popped = false
+        setContent(state(), onBack = { popped = true })
+        composeRule.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue(popped) }
+    }
 
     @Test
     fun `an unread conversation counts towards mark all read`() {
@@ -213,6 +222,7 @@ class NotificationsScreenTest {
     private fun setContent(
         state: NotificationsUiState,
         onTabChange: (NotificationTab) -> Unit = {},
+        onBack: (() -> Unit)? = null,
     ) {
         composeRule.setContent {
             PlazaTheme {
@@ -221,6 +231,7 @@ class NotificationsScreenTest {
                     onSignIn = {},
                     onVerify = {},
                     onTabChange = onTabChange,
+                    onBack = onBack,
                     onRetry = {},
                     onMarkAllRead = {},
                     onNotificationClick = {},

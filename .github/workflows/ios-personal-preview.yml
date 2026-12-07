@@ -91,6 +91,8 @@ jobs:
           --tests '*PersonalProfileMenuTest'
           --tests '*ProfileScreenTest'
           --tests '*PostListScreenTest'
+          --tests '*PersonalNavigationTest'
+          --tests '*NotificationsScreenTest'
           --tests '*CommentBookmarkViewModelTest'
           --tests '*ThreadReadingFeaturesTest'
           --tests '*ThreadReadingScreenTest'

@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * The three tab roots, 搜索 — which 首页's app bar opens on top of itself — and the conversation
+ * The two tab roots, 搜索 and 通知 — opened from 首页's header — and the conversation
  * screen 通知 opens.
  *
  * One of the region files `Navigation.kt`'s `destinationProvider` assembles; see [StackEntryScope]
@@ -34,7 +34,9 @@ internal fun EntryProviderScope<NavKey>.tabRootEntries(nav: StackEntryScope) = w
     entry<PostListKey> {
         val viewModel: PostListViewModel =
             viewModel(factory = PostListViewModel.factory(container))
+        val notificationState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
         PostListRoute(
+            unreadCount = notificationState.counts.all,
             viewModel = viewModel,
             feedStates = homeFeedStates,
             // The whole of what the row is already showing, not just the id: the thread
@@ -58,7 +60,7 @@ internal fun EntryProviderScope<NavKey>.tabRootEntries(nav: StackEntryScope) = w
             },
             onCreatePost = { backStack.add(PostComposerKey()) },
             onSearch = { backStack.add(SearchKey()) },
-            onAccountClick = openProfileTab,
+            onNotificationsClick = { backStack.openNotifications() },
             onSignIn = {
                 backStack.add(SignInKey)
             },
@@ -113,7 +115,7 @@ internal fun EntryProviderScope<NavKey>.tabRootEntries(nav: StackEntryScope) = w
             showOneHandTip = !oneHandTipDismissed,
             onDismissOneHandTip = { scope.launch { container.settingsRepository.dismissOneHandTip() } },
             onOpenSettings = { backStack.add(SettingsKey) },
-            scrollToTopRequests = notificationsScrollToTopRequests(),
+            onBack = { backStack.removeLastOrNull() },
         )
     }
 

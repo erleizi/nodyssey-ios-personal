@@ -105,7 +105,7 @@ suspend fun nativeShellViewController(container: AppContainer): UIViewController
             aboutSiteTitle = getString(Res.string.about_site),
             privacyTitle = getString(Res.string.about_privacy),
             rssLabel = getString(Res.string.about_rss),
-            tabTitles = TopLevelDestination.entries.associateWith { getString(it.label) },
+            tabTitles = TopLevelDestination.visibleTabs.associateWith { getString(it.label) },
         )
     return NativeShell(container, settings, strings).root
 }
@@ -130,7 +130,7 @@ private class NativeShell(
 
     /**
      * What `MainNavigation` keeps in its own composition, kept here because no composition here
-     * outlives the screens: the notifications view model behind both the tab badge and the 通知
+     * outlives the screens: the notifications view model behind both the home bell badge and the 通知
      * screen, and 首页's list positions.
      */
     private val shellStore = ViewModelStore()
@@ -147,15 +147,14 @@ private class NativeShell(
     private val pendingComposerShare = PendingComposerShare()
     private val pendingAttendance = PendingAttendance()
     private var homeReselectRequests by mutableIntStateOf(0)
-    private var notificationsScrollToTopRequests by mutableIntStateOf(0)
 
     private val stacks: Map<TopLevelDestination, NavBackStack<NavKey>> =
-        TopLevelDestination.entries.associateWith { NavBackStack(it.key) }
+        TopLevelDestination.visibleTabs.associateWith { NavBackStack(it.key) }
 
     val root = UITabBarController()
 
     private val navigationControllers: Map<TopLevelDestination, UINavigationController> =
-        TopLevelDestination.entries.associateWith { destination ->
+        TopLevelDestination.visibleTabs.associateWith { destination ->
             UINavigationController().apply {
                 // Every screen still draws its own app bar, back arrow included; the system one
                 // would be a second bar above it.
@@ -186,24 +185,29 @@ private class NativeShell(
             notificationsViewModel = notificationsViewModel,
             homeFeedStates = homeFeedStates,
             homeReselectRequests = { homeReselectRequests },
-            notificationsScrollToTopRequests = { notificationsScrollToTopRequests },
             isListDetailExpanded = { false },
             isReducedMotion = { reducedMotion() },
             onTabBarHiddenByScroll = {},
-            selectTab = { root.selectedIndex = it.ordinal.toULong() },
+            selectTab = { destination ->
+                val tab = TopLevelDestination.tabFor(destination)
+                if (destination == TopLevelDestination.NOTIFICATIONS) {
+                    stacks.getValue(TopLevelDestination.HOME).openNotifications()
+                }
+                root.selectedIndex = TopLevelDestination.visibleTabs.indexOf(tab).toULong()
+            },
             scope = scope,
             pendingComposerShare = pendingComposerShare,
             pendingAttendance = pendingAttendance,
         )
 
     private val providers: Map<TopLevelDestination, (NavKey) -> NavEntry<NavKey>> =
-        TopLevelDestination.entries.associateWith { destinationProvider(stacks.getValue(it), dependencies) }
+        TopLevelDestination.visibleTabs.associateWith { destinationProvider(stacks.getValue(it), dependencies) }
 
     /** Controllers popped but possibly still animating out; see [flushReleases]. */
     private val pendingRelease = mutableListOf<Page>()
 
     private val mirrors: Map<TopLevelDestination, StackMirror<NavKey, Page>> =
-        TopLevelDestination.entries.associateWith { destination ->
+        TopLevelDestination.visibleTabs.associateWith { destination ->
             StackMirror(
                 create = { index, key -> page(destination, index, key) },
                 release = { pendingRelease += it },
@@ -215,13 +219,13 @@ private class NativeShell(
 
     // UIKit holds delegates weakly; these fields are what keeps them alive.
     private val tabBarDelegate = TabBarDelegate()
-    private val navigationDelegates = TopLevelDestination.entries.associateWith { NavigationDelegate(it) }
-    private val popGestureDelegates = TopLevelDestination.entries.associateWith { PopGestureDelegate(it) }
+    private val navigationDelegates = TopLevelDestination.visibleTabs.associateWith { NavigationDelegate(it) }
+    private val popGestureDelegates = TopLevelDestination.visibleTabs.associateWith { PopGestureDelegate(it) }
 
     init {
         root.delegate = tabBarDelegate
-        root.setViewControllers(TopLevelDestination.entries.map { navigationControllers.getValue(it) }, animated = false)
-        TopLevelDestination.entries.forEach { destination ->
+        root.setViewControllers(TopLevelDestination.visibleTabs.map { navigationControllers.getValue(it) }, animated = false)
+        TopLevelDestination.visibleTabs.forEach { destination ->
             val navigationController = navigationControllers.getValue(destination)
             navigationController.delegate = navigationDelegates.getValue(destination)
             // With the bar hidden UIKit switches both swipes off — the edge one and iOS 26's
@@ -379,15 +383,6 @@ private class NativeShell(
     }
 
     private fun observeNotifications() {
-        scope.launch {
-            notificationsViewModel.uiState
-                .map { it.counts.all }
-                .distinctUntilChanged()
-                .collect { unread ->
-                    navigationControllers.getValue(TopLevelDestination.NOTIFICATIONS).tabBarItem.badgeValue =
-                        unread.takeIf { it > 0 }?.toString()
-                }
-        }
         // The Android root refreshes the badge on every resume, because a count grown stale overnight
         // is most visibly wrong the moment the app comes back. This is that resume.
         notificationsViewModel.refreshIfStale()
@@ -407,7 +402,7 @@ private class NativeShell(
         /*
          * Tapping the tab that is already showing. Deeper in its stack, UIKit pops to the root by
          * itself and the navigation delegate writes that back. At the root, it is the same request as
-         * on Android: 首页 back to the top and reloaded, 通知 back to the top, 我的 nothing.
+         * on Android: 首页 back to the top and reloaded, 我的 nothing.
          */
         override fun tabBarController(
             tabBarController: UITabBarController,
@@ -419,7 +414,7 @@ private class NativeShell(
             ) {
                 when (destination) {
                     TopLevelDestination.HOME -> homeReselectRequests++
-                    TopLevelDestination.NOTIFICATIONS -> notificationsScrollToTopRequests++
+                    TopLevelDestination.NOTIFICATIONS -> Unit
                     TopLevelDestination.PROFILE -> Unit
                 }
             }

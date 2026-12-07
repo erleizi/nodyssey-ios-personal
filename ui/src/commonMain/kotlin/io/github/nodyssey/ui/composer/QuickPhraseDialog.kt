@@ -11,10 +11,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -111,10 +111,10 @@ internal fun QuickPhraseDialog(
                                         Icon(Icons.Default.Delete, stringResource(Res.string.flow_phrases_delete))
                                     }
                                     IconButton(enabled = index > 0, onClick = { model.move(phrase.id, -1) }) {
-                                        Icon(Icons.Default.ArrowUpward, stringResource(Res.string.flow_phrases_up))
+                                        Icon(Icons.Default.KeyboardArrowUp, stringResource(Res.string.flow_phrases_up))
                                     }
                                     IconButton(enabled = index < state.phrases.lastIndex, onClick = { model.move(phrase.id, 1) }) {
-                                        Icon(Icons.Default.ArrowDownward, stringResource(Res.string.flow_phrases_down))
+                                        Icon(Icons.Default.KeyboardArrowDown, stringResource(Res.string.flow_phrases_down))
                                     }
                                 }
                             }

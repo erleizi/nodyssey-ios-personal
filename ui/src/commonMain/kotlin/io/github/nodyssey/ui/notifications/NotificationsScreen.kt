@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material3.Badge
@@ -30,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -76,6 +78,7 @@ import io.github.nodyssey.ui.common.rememberTabPagerState
 import io.github.nodyssey.ui.common.webViewUrl
 import io.github.nodyssey.ui.common.withoutBottom
 import io.github.nodyssey.ui.resources.Res
+import io.github.nodyssey.ui.resources.action_back
 import io.github.nodyssey.ui.resources.action_close
 import io.github.nodyssey.ui.resources.action_retry
 import io.github.nodyssey.ui.resources.history_section_earlier
@@ -132,6 +135,7 @@ fun NotificationsRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopRequests: Int = 0,
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Coming back into view is the refresh trigger this screen was missing: the view model outlives
@@ -169,6 +173,7 @@ fun NotificationsRoute(
         onOpenSettings = onOpenSettings,
         modifier = modifier,
         scrollToTopRequests = scrollToTopRequests,
+        onBack = onBack,
         onConversationFilterChange = viewModel::updateConversationFilter,
         onToggleConversationPin = if (viewModel.canOrganizeConversations) viewModel::toggleConversationPin else null,
         onToggleRecipientPin = if (viewModel.canOrganizeConversations) viewModel::toggleRecipientPin else null,
@@ -268,6 +273,7 @@ fun NotificationsScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopRequests: Int = 0,
+    onBack: (() -> Unit)? = null,
     onConversationFilterChange: (String) -> Unit = {},
     onToggleConversationPin: ((MessageConversation) -> Unit)? = null,
     onToggleRecipientPin: ((UserSearchResult) -> Unit)? = null,
@@ -329,6 +335,18 @@ fun NotificationsScreen(
                     title = stringResource(Res.string.tab_notifications),
                     state = appBarState,
                     liftOnScroll = false,
+                    navigationIcon = if (onBack != null) {
+                        {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(Res.string.action_back),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     blankAccessory =
                     if (showOneHandTip) {
                         { OneHandTip(onOpenSettings = onOpenSettings, onDismiss = onDismissOneHandTip) }

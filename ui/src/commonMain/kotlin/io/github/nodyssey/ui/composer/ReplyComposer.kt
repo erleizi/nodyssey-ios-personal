@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -450,7 +449,7 @@ private fun ReplyEditorSheet(
                 appMenu = {
                     onQuickPhrases?.let { open ->
                         IconButton(onClick = open, enabled = !state.isPublishing) {
-                            Icon(Icons.Default.TextSnippet, stringResource(Res.string.flow_phrases_title))
+                            Icon(PlazaIcons.Article, stringResource(Res.string.flow_phrases_title))
                         }
                     }
                     ComposerAppMenu(onInsertVote = onInsertVote, onInsertStardust = onInsertStardust)

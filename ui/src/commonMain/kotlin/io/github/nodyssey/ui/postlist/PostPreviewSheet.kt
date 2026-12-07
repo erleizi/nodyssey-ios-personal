@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +34,7 @@ import org.jetbrains.compose.resources.stringResource
  * A bounded opening-post excerpt over the still-mounted feed. PlazaSheet uses Material's motion
  * scheme, which the app snaps when reduced motion is enabled. No thread screen or WebView is built.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PostPreviewSheet(
     state: PostPreviewUiState,

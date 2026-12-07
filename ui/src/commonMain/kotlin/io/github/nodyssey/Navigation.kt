@@ -145,8 +145,7 @@ fun MainNavigation(
                 userNoteStore = container.userNoteStore,
             ),
         )
-    val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
-    // The tab badge is only as fresh as the last count fetch, and nothing used to fetch again once
+    // The home bell badge is only as fresh as the last count fetch, and nothing used to fetch again once
     // the app was running. This root outlives every tab, so its ON_RESUME is "the app came back to
     // the foreground" — the moment a badge grown stale overnight is most visibly wrong.
     LifecycleResumeEffect(Unit) {
@@ -162,15 +161,14 @@ fun MainNavigation(
      * a thread half-read to glance at another tab and coming back to the top of the feed is the
      * regression that costs the most and shows up the fastest.
      *
-     * Written out rather than built in a loop: three `remember` calls whose order can never drift
+     * Written out rather than built in a loop: two `remember` calls whose order can never drift
      * are easier to be sure about than a map comprehension that happens to call `remember` inside
      * an inline lambda.
      *
-     * 搜索 no longer has one. It is opened from 首页's app bar and rides 首页's stack, so a search and
-     * the list it was started from are one history rather than two.
+     * 搜索 and 通知 are opened from 首页's header and ride its stack; neither owns an invisible
+     * root stack. Their back arrows reveal the same home entry and its retained list position.
      */
     val homeStack = rememberNavBackStack(NavKeySavedStateConfiguration, PostListKey)
-    val notificationsStack = rememberNavBackStack(NavKeySavedStateConfiguration, NotificationsKey)
     val profileStack = rememberNavBackStack(NavKeySavedStateConfiguration, ProfileKey)
 
     /*
@@ -191,7 +189,16 @@ fun MainNavigation(
     val pendingComposerShare = remember { PendingComposerShare() }
     val pendingAttendance = remember { PendingAttendance() }
 
-    var currentTab by rememberSaveable { mutableStateOf(initialTab) }
+    var currentTab by rememberSaveable { mutableStateOf(TopLevelDestination.tabFor(initialTab)) }
+    // An old launcher may still request NOTIFICATIONS; it is a page over home, never a third root.
+    LaunchedEffect(Unit) {
+        if (currentTab == TopLevelDestination.NOTIFICATIONS ||
+            (initialTab == TopLevelDestination.NOTIFICATIONS && currentTab == TopLevelDestination.HOME && homeStack.size == 1)
+        ) {
+            currentTab = TopLevelDestination.HOME
+            homeStack.openNotifications()
+        }
+    }
 
     /*
      * Set by whichever tab root is currently reading a long list — only the feed does.
@@ -206,9 +213,8 @@ fun MainNavigation(
 
     /*
      * Tapping 首页 while already on 首页 is the platform's "back to the top" gesture, and here it also
-     * reloads: a reader who is already looking at the feed taps its own tab to ask for 新帖. 通知
-     * answers the same tap with the jump alone — its list refreshes on its own — and the two counters
-     * are separate because a tap on one tab is not a request to the other.
+     * reloads: a reader who is already looking at the feed taps its own tab to ask for 新帖.
+     * Opening or popping the notification page never changes this counter.
      *
      * A counter rather than a boolean flag: two taps in a row are two separate requests, and a flag
      * would need clearing afterwards — which is a second write the screen would have to own. Saved
@@ -217,12 +223,11 @@ fun MainNavigation(
      * look like a fresh tap and scroll a restored list back to the top.
      */
     var homeReselectRequests by rememberSaveable { mutableIntStateOf(0) }
-    var notificationsScrollToTopRequests by rememberSaveable { mutableIntStateOf(0) }
 
     val backStack: NavBackStack<NavKey> =
         when (currentTab) {
             TopLevelDestination.HOME -> homeStack
-            TopLevelDestination.NOTIFICATIONS -> notificationsStack
+            TopLevelDestination.NOTIFICATIONS -> homeStack
             TopLevelDestination.PROFILE -> profileStack
         }
 
@@ -280,7 +285,10 @@ fun MainNavigation(
         when (val request = launchRequest) {
             null -> return@LaunchedEffect
 
-            is LaunchRequest.OpenTab -> currentTab = request.tab
+            is LaunchRequest.OpenTab -> {
+                currentTab = TopLevelDestination.tabFor(request.tab)
+                if (request.tab == TopLevelDestination.NOTIFICATIONS) homeStack.openNotifications()
+            }
 
             // 搜索 and 发帖 ride 首页's stack wherever else they are opened from, so a shortcut or a
             // text selection lands them there too — and Back walks out through the feed.
@@ -310,19 +318,9 @@ fun MainNavigation(
 
             is LaunchRequest.OpenLink -> {
                 val route = NodeSeekSite.parseInternalRoute(request.url)
-                /*
-                 * A notification link is the one kind that has a tab of its own to land on, and 首页
-                 * would be the wrong one twice over: the screen it asks for is 通知's, and Back from
-                 * a conversation would walk out through the feed.
-                 */
-                currentTab =
-                    when (route) {
-                        is NodeSeekSite.InternalRoute.Notifications,
-                        is NodeSeekSite.InternalRoute.MessageThread,
-                        -> TopLevelDestination.NOTIFICATIONS
-
-                        else -> TopLevelDestination.HOME
-                    }
+                // External notification/message links share the home stack, with the notification
+                // page below a conversation. Back unwinds to the same feed, not an orphan tab root.
+                currentTab = TopLevelDestination.HOME
                 // The web view is the fallback rather than the browser: the link came to us because
                 // the user chose this app for it, and bouncing it back out would read as a refusal.
                 val openInWebView: () -> Unit = {
@@ -342,14 +340,16 @@ fun MainNavigation(
                             onFailure = openInWebView,
                         )
 
-                    is NodeSeekSite.InternalRoute.Notifications ->
+                    is NodeSeekSite.InternalRoute.Notifications -> {
                         route.group?.let { notificationsViewModel.selectTab(it.toTab()) }
+                        homeStack.openNotifications()
+                    }
 
                     is NodeSeekSite.InternalRoute.MessageThread -> {
                         // The list behind the conversation, so Back lands on 私信 rather than on
                         // whichever group the tab was last left showing.
                         notificationsViewModel.selectTab(NotificationTab.MESSAGES)
-                        notificationsStack.openMessageThread(route.uid)
+                        homeStack.openNotificationMessageThread(route.uid)
                     }
 
                     // Only reachable if the manifest filter and `parseInternalRoute` drift apart.
@@ -372,11 +372,13 @@ fun MainNavigation(
             notificationsViewModel = notificationsViewModel,
             homeFeedStates = homeFeedStates,
             homeReselectRequests = { homeReselectRequests },
-            notificationsScrollToTopRequests = { notificationsScrollToTopRequests },
             isListDetailExpanded = { currentListDetailExpanded },
             isReducedMotion = { currentReducedMotion },
             onTabBarHiddenByScroll = { tabBarHiddenByScroll = it },
-            selectTab = { currentTab = it },
+            selectTab = {
+                currentTab = TopLevelDestination.tabFor(it)
+                if (it == TopLevelDestination.NOTIFICATIONS) homeStack.openNotifications()
+            },
             scope = scope,
             pendingComposerShare = pendingComposerShare,
             pendingAttendance = pendingAttendance,
@@ -433,17 +435,10 @@ fun MainNavigation(
      * the composition or a state object read at draw time, so freezing the provider changes nothing
      * they can observe.
      *
-     * Three `remember` calls rather than a loop, for the same reason the stacks above are written out.
+     * Two `remember` calls rather than a loop, for the same reason the stacks above are written out.
      */
     val homeProvider =
         remember { stackScopedEntryProvider(TopLevelDestination.HOME, destinationProvider(homeStack, dependencies)) }
-    val notificationsProvider =
-        remember {
-            stackScopedEntryProvider(
-                TopLevelDestination.NOTIFICATIONS,
-                destinationProvider(notificationsStack, dependencies),
-            )
-        }
     val profileProvider =
         remember {
             stackScopedEntryProvider(TopLevelDestination.PROFILE, destinationProvider(profileStack, dependencies))
@@ -460,16 +455,6 @@ fun MainNavigation(
             ),
             entryProvider = homeProvider,
         )
-    val notificationEntries =
-        rememberDecoratedNavEntries(
-            backStack = notificationsStack,
-            entryDecorators =
-            listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                viewModelDecorator,
-            ),
-            entryProvider = notificationsProvider,
-        )
     val profileEntries =
         rememberDecoratedNavEntries(
             backStack = profileStack,
@@ -483,7 +468,7 @@ fun MainNavigation(
     val tabEntries =
         when (currentTab) {
             TopLevelDestination.HOME -> homeEntries
-            TopLevelDestination.NOTIFICATIONS -> notificationEntries
+            TopLevelDestination.NOTIFICATIONS -> homeEntries
             TopLevelDestination.PROFILE -> profileEntries
         }
 
@@ -498,11 +483,10 @@ fun MainNavigation(
      *
      * Safe only because each tab's panes carry their own scene key — see [paneMetadataOf].
      * `ListDetailSceneStrategy` collects the run of panes at the top of the list, and without the
-     * key it would have swept 首页's list into 通知's scene and drawn 首页's empty-detail text beside
-     * the notification list.
+     * key it would sweep the home stack's list into the profile stack's scene.
      */
     val entries =
-        if (currentTab == TopLevelDestination.HOME) tabEntries else homeEntries + tabEntries
+        if (TopLevelDestination.tabFor(currentTab) == TopLevelDestination.HOME) tabEntries else homeEntries + tabEntries
 
     /*
      * 启动提醒 lives here rather than on any screen: the launch check answers while whatever tab was
@@ -528,23 +512,20 @@ fun MainNavigation(
     NavigationSuiteScaffold(
         navigationItems = {
             NodysseyNavigationItems(
-                current = currentTab,
+                current = TopLevelDestination.tabFor(currentTab),
                 onSelect = { destination ->
                     // Re-selecting a tab takes its list back to the start — 首页 reloads on the way,
-                    // since the one thing a reader taps 首页 for while already on 首页 is 新帖. Only
-                    // the two tabs that *are* a list long enough to get lost in answer at all; 我的
-                    // stays inert, because a tab that silently jumps somewhere is worse than one
-                    // that does nothing.
+                    // since the one thing a reader taps 首页 for while already on 首页 is 新帖.
+                    // 我的 stays inert; the bell page is not a tab and never emits this request.
                     if (destination == currentTab) {
                         when (destination) {
                             TopLevelDestination.HOME -> homeReselectRequests++
-                            TopLevelDestination.NOTIFICATIONS -> notificationsScrollToTopRequests++
+                            TopLevelDestination.NOTIFICATIONS -> Unit
                             else -> Unit
                         }
                     }
                     currentTab = destination
                 },
-                unreadCount = notificationsState.counts.all,
             )
         },
         modifier = modifier,
@@ -722,15 +703,13 @@ internal fun destinationProvider(
                     )
                 }
 
-            // A link to a notification list is a link to a tab, and a tab is not something a stack
-            // can hold — 通知 is where it already lives.
+            // Internal links stay on the calling stack, so Back returns to their source.
             is NodeSeekSite.InternalRoute.Notifications -> {
-                dependencies.selectTab(TopLevelDestination.NOTIFICATIONS)
+                backStack.openNotifications()
                 route.group?.let { dependencies.notificationsViewModel.selectTab(it.toTab()) }
             }
 
-            // The conversation goes on the stack that is open, unlike the tab switch above: a 私信
-            // link inside a thread should leave the thread underneath it.
+            // A 私信 link inside a thread leaves that thread underneath it too.
             is NodeSeekSite.InternalRoute.MessageThread ->
                 backStack.openMessageThread(route.uid)
 
@@ -751,7 +730,6 @@ internal fun destinationProvider(
             notificationsViewModel = dependencies.notificationsViewModel,
             homeFeedStates = dependencies.homeFeedStates,
             homeReselectRequests = dependencies.homeReselectRequests,
-            notificationsScrollToTopRequests = dependencies.notificationsScrollToTopRequests,
             isListDetailExpanded = dependencies.isListDetailExpanded,
             isReducedMotion = dependencies.isReducedMotion,
             onTabBarHiddenByScroll = dependencies.onTabBarHiddenByScroll,
@@ -760,7 +738,6 @@ internal fun destinationProvider(
             openSpace = openSpace,
             openContentUrl = openContentUrl,
             openHomeTab = { dependencies.selectTab(TopLevelDestination.HOME) },
-            openProfileTab = { dependencies.selectTab(TopLevelDestination.PROFILE) },
             pendingComposerShare = dependencies.pendingComposerShare,
             pendingAttendance = dependencies.pendingAttendance,
         )
@@ -920,9 +897,21 @@ internal fun MutableList<NavKey>.bringToTop(key: NavKey) {
  * The name is left blank because a URL does not carry one: `MessageThreadViewModel` fills it in from
  * the thread it loads, and the app bar falls back to 私信 until then.
  */
-private fun NavBackStack<NavKey>.openMessageThread(uid: Long) {
+internal fun MutableList<NavKey>.openMessageThread(uid: Long) {
     if ((lastOrNull() as? MessageThreadKey)?.uid == uid) return
     add(MessageThreadKey(uid, userName = ""))
+}
+
+/** Opens the notification page once, preserving the feed entry and its hoisted scroll states. */
+internal fun MutableList<NavKey>.openNotifications() {
+    bringToTop(NotificationsKey)
+}
+
+/** External conversation links always have a notification page to return through. */
+internal fun MutableList<NavKey>.openNotificationMessageThread(uid: Long) {
+    if ((lastOrNull() as? MessageThreadKey)?.uid == uid && NotificationsKey in this) return
+    openNotifications()
+    openMessageThread(uid)
 }
 
 /**

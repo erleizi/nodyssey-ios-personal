@@ -142,6 +142,8 @@ class PostListScreenTest {
         onSortChange: (FeedSort) -> Unit,
         onRecoverInBrowser: (String) -> Unit,
         reselectRequests: Int = 0,
+        unreadCount: Int = 0,
+        onNotificationsClick: () -> Unit = {},
         onGoToPage: (Int) -> Unit = {},
         onFindPageRow: suspend (Int) -> Int? = { null },
     ) {
@@ -174,7 +176,43 @@ class PostListScreenTest {
             onGoToPage = onGoToPage,
             onFindPageRow = onFindPageRow,
             reselectRequests = reselectRequests,
+            unreadCount = unreadCount,
+            onNotificationsClick = onNotificationsClick,
         )
+    }
+
+    @Test
+    fun `bell replaces profile action for signed in and signed out readers and updates its badge`() {
+        var unread by mutableStateOf(7)
+        var account by mutableStateOf<HomeAccount?>(null)
+        var opened = 0
+        composeRule.setContent {
+            PlazaTheme {
+                ScreenUnderTest(
+                    posts = emptyList(),
+                    refresh = LoadState.NotLoading(false),
+                    append = LoadState.NotLoading(true),
+                    state = PostListUiState(boards = boards, account = account),
+                    onPostClick = {},
+                    onBoardClick = {},
+                    onSortChange = {},
+                    onRecoverInBrowser = {},
+                    unreadCount = unread,
+                    onNotificationsClick = { opened++ },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("通知").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("我的").assertDoesNotExist()
+        composeRule.onNodeWithText("7").assertIsDisplayed()
+        composeRule.runOnIdle {
+            account = HomeAccount("reader", null)
+            unread = 0
+        }
+        composeRule.onNodeWithContentDescription("通知").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("我的").assertDoesNotExist()
+        composeRule.onNodeWithText("7").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(2, opened) }
     }
 
     /**
@@ -312,6 +350,62 @@ class PostListScreenTest {
 
         composeRule.onNodeWithText("post 21").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(20, retainedListState.firstVisibleItemIndex) }
+    }
+
+    @Test
+    fun `returning from the bell page keeps the home scroll position`() {
+        val posts = (1..40).map { feedPost(it.toLong(), "post $it") }
+        var showingNotifications by mutableStateOf(false)
+        val retainedStates = HomeFeedStates()
+        val listState = retainedStates.listState(null, FeedSort.LAST_REPLY)
+        composeRule.setContent {
+            PlazaTheme {
+                if (!showingNotifications) {
+                    ScreenUnderTest(
+                        posts = posts,
+                        refresh = LoadState.NotLoading(false),
+                        append = LoadState.NotLoading(true),
+                        state = PostListUiState(boards = boards),
+                        feedStates = retainedStates,
+                        onPostClick = {},
+                        onBoardClick = {},
+                        onSortChange = {},
+                        onRecoverInBrowser = {},
+                        onNotificationsClick = { showingNotifications = true },
+                    )
+                } else {
+                    io.github.nodyssey.ui.notifications.NotificationsScreen(
+                        state = io.github.nodyssey.ui.notifications.NotificationsUiState(),
+                        onSignIn = {},
+                        onVerify = {},
+                        onTabChange = {},
+                        onRetry = {},
+                        onMarkAllRead = {},
+                        onNotificationClick = {},
+                        onConversationClick = {},
+                        onNewConversation = {},
+                        onNewConversationQueryChange = {},
+                        onNewConversationSearch = {},
+                        onNewConversationDismiss = {},
+                        onRecipientClick = {},
+                        showOneHandTip = false,
+                        onDismissOneHandTip = {},
+                        onOpenSettings = {},
+                        onBack = { showingNotifications = false },
+                    )
+                }
+            }
+        }
+        feedList().performScrollToIndex(20)
+        var previousOffset = 0
+        composeRule.runOnIdle { previousOffset = listState.firstVisibleItemScrollOffset }
+        composeRule.onNodeWithContentDescription("通知").performClick()
+        composeRule.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("post 21").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(20, listState.firstVisibleItemIndex)
+            assertEquals(previousOffset, listState.firstVisibleItemScrollOffset)
+        }
     }
 
     /**

@@ -31,7 +31,6 @@ internal class NavigationDependencies(
     val notificationsViewModel: NotificationsViewModel,
     val homeFeedStates: HomeFeedStates,
     val homeReselectRequests: () -> Int,
-    val notificationsScrollToTopRequests: () -> Int,
     val isListDetailExpanded: () -> Boolean,
     val isReducedMotion: () -> Boolean,
     val onTabBarHiddenByScroll: (Boolean) -> Unit,
@@ -72,12 +71,11 @@ internal class StackEntryScope(
     val rssLabel: String,
     val signInUrl: String,
     val uriHandler: UriHandler,
-    /** Shared with the tab badge and the 通知 root — one instance for the whole app. */
+    /** Shared with the home bell badge and the 通知 page — one instance for the whole app. */
     val notificationsViewModel: NotificationsViewModel,
     /** 首页's per-board list states, owned by `MainNavigation` so Back reveals the same lists. */
     val homeFeedStates: HomeFeedStates,
     val homeReselectRequests: () -> Int,
-    val notificationsScrollToTopRequests: () -> Int,
     val isListDetailExpanded: () -> Boolean,
     /**
      * Final reduced-motion preference, read through a lambda for the reason [isListDetailExpanded]
@@ -101,8 +99,6 @@ internal class StackEntryScope(
      * walking out of the feed into a profile.
      */
     val openHomeTab: () -> Unit,
-    /** Switches to 我的, for the account avatar at the end of 首页's bar. A tab switch for the same reason as [openHomeTab]. */
-    val openProfileTab: () -> Unit,
     /** What another app shared into a new post, waiting for the editor; one for the whole app. */
     val pendingComposerShare: PendingComposerShare,
     /** A launcher 签到 waiting for 账户与成长; one for the whole app. */

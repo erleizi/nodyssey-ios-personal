@@ -8,7 +8,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,7 +30,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The three places the app can be.
+ * The two visible tabs, plus the former notification destination kept for launch compatibility.
  *
  * 搜索 used to be a fourth. It is now reached from 首页's own app bar and lives on 首页's stack, which
  * is where a search started from the feed belongs: Back returns to the list it was started from
@@ -57,12 +56,19 @@ enum class TopLevelDestination(
     ;
 
     companion object {
-        fun forKey(key: NavKey?): TopLevelDestination? = entries.firstOrNull { it.key == key }
+        /** Only these destinations own visible tabs and independent root stacks. */
+        val visibleTabs: List<TopLevelDestination> = listOf(HOME, PROFILE)
+
+        fun forKey(key: NavKey?): TopLevelDestination? = visibleTabs.firstOrNull { it.key == key }
+
+        /** Compatibility for callers that still request the former notification tab. */
+        fun tabFor(destination: TopLevelDestination): TopLevelDestination =
+            if (destination == NOTIFICATIONS) HOME else destination
     }
 }
 
 /**
- * The three items, described once for whichever form the window calls for.
+ * The two visible items, described once for whichever form the window calls for.
  *
  * `NavigationSuiteScaffold` picks the bar, the rail or the drawer from the actual window size, so
  * this deliberately does not build a `NavigationBar` itself — on a tablet or an unfolded foldable a
@@ -79,11 +85,8 @@ enum class TopLevelDestination(
 fun NodysseyNavigationItems(
     current: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
-    // v1 does not read notifications yet, so this is always zero — the slot exists so that turning
-    // them on later is a data change rather than a layout change.
-    unreadCount: Int = 0,
 ) {
-    TopLevelDestination.entries.forEach { destination ->
+    TopLevelDestination.visibleTabs.forEach { destination ->
         val selected = destination == current
         NavigationSuiteItem(
             selected = selected,
@@ -106,12 +109,6 @@ fun NodysseyNavigationItems(
                     ),
                 )
             },
-            badge =
-            if (destination == TopLevelDestination.NOTIFICATIONS && unreadCount > 0) {
-                { Badge { Text(unreadCount.coerceAtMost(99).toString()) } }
-            } else {
-                null
-            },
             // Colours are left at the Material defaults deliberately. The previous hand-written set
             // spelled out secondaryContainer / onSecondaryContainer / onSurfaceVariant — which is
             // exactly what the defaults already resolve to off this app's own colour scheme. Saying
@@ -119,5 +116,9 @@ fun NodysseyNavigationItems(
         )
     }
 }
+
+/** Match the existing badge contract: no zero badge, and at most two digits. */
+internal fun notificationBadgeText(unreadCount: Int): String? =
+    unreadCount.takeIf { it > 0 }?.coerceAtMost(99)?.toString()
 
 private val NavigationIconSize = 20.dp

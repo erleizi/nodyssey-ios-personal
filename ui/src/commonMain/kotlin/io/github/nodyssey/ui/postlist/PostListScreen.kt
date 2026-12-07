@@ -3,7 +3,6 @@ package io.github.nodyssey.ui.postlist
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,18 +22,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -120,6 +122,7 @@ import io.github.nodyssey.ui.common.siteErrorRecovery
 import io.github.nodyssey.ui.common.snackbarDuration
 import io.github.nodyssey.ui.common.webViewUrl
 import io.github.nodyssey.ui.common.withoutBottom
+import io.github.nodyssey.ui.navigation.notificationBadgeText
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.action_create_post
 import io.github.nodyssey.ui.resources.action_sort
@@ -134,7 +137,7 @@ import io.github.nodyssey.ui.resources.post_view_count
 import io.github.nodyssey.ui.resources.site_switch_next_launch
 import io.github.nodyssey.ui.resources.site_switch_separate_sessions
 import io.github.nodyssey.ui.resources.site_switch_signed_in_as
-import io.github.nodyssey.ui.resources.tab_profile
+import io.github.nodyssey.ui.resources.tab_notifications
 import io.github.nodyssey.ui.settings.rememberSiteSwitch
 import io.github.nodyssey.ui.settings.siteSwitchRestartsApp
 import io.github.plaza.core.TimeFormat
@@ -182,7 +185,8 @@ fun PostListRoute(
     onSignIn: () -> Unit,
     onVerify: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onAccountClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
+    unreadCount: Int = 0,
     onNavigationBarHiddenChanged: (Boolean) -> Unit = {},
     reselectRequests: Int = 0,
 ) {
@@ -200,7 +204,8 @@ fun PostListRoute(
         onPostClick = onPostClick,
         onCreatePost = onCreatePost,
         onSearch = onSearch,
-        onAccountClick = onAccountClick,
+        onNotificationsClick = onNotificationsClick,
+        unreadCount = unreadCount,
         onBoardClick = viewModel::selectCategory,
         onArrangementChange = viewModel::saveBoardArrangement,
         onSortChange = viewModel::selectSort,
@@ -268,8 +273,9 @@ fun PostListScreen(
     onCreatePost: () -> Unit = {},
     /** Opens 搜索 on top of this list, from the app bar's own action. */
     onSearch: () -> Unit = {},
-    /** The account avatar at the end of the bar: 我的. */
-    onAccountClick: () -> Unit = {},
+    /** Replaces the former account avatar: notifications live above this feed. */
+    onNotificationsClick: () -> Unit = {},
+    unreadCount: Int = 0,
     /** Keeps the host navigation bar hidden until the user deliberately scrolls toward the list start. */
     onNavigationBarHiddenChanged: (Boolean) -> Unit = {},
     /**
@@ -595,7 +601,8 @@ fun PostListScreen(
                     onSortChange = onSortChange,
                     onSearch = onSearch,
                     account = state.account,
-                    onAccountClick = onAccountClick,
+                    onNotificationsClick = onNotificationsClick,
+                    unreadCount = unreadCount,
                     scrollBehavior = topBarScrollBehavior,
                 )
                 BoardStrip(
@@ -916,7 +923,7 @@ private const val FIRST_PAGE = 1
 private const val APPEND_WAIT_MILLIS = 15_000L
 
 /**
- * The home header: 站点 and the account on the first line, 搜索 and 排序 on the second.
+ * The home header: 站点 and the notification bell on the first line, 搜索 and 排序 on the second.
  *
  * Both lines fold away together as the feed advances and come back on any scroll toward the top —
  * `enterAlways`, the same as the navigation bar — while the board strip under them stays pinned,
@@ -939,7 +946,8 @@ private fun HomeHeader(
     onSortChange: (FeedSort) -> Unit,
     onSearch: () -> Unit,
     account: HomeAccount?,
-    onAccountClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    unreadCount: Int,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     CollapsingHeader(
@@ -949,13 +957,12 @@ private fun HomeHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // The site button's own 8dp inset puts the wordmark on the 16dp margin; the account's
-                // 48dp target is drawn 6dp off the edge, which lands its 28dp face on the same 16dp.
-                .padding(start = Spacing.sm, end = AccountEndInset),
+                // Keep the replacement bell in the former avatar's 48dp touch target.
+                .padding(start = Spacing.sm, end = NotificationEndInset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SiteSwitcher(account = account, modifier = Modifier.weight(1f))
-            AccountButton(account = account, onClick = onAccountClick)
+            NotificationButton(unreadCount = unreadCount, onClick = onNotificationsClick)
         }
         Row(
             modifier = Modifier
@@ -970,47 +977,31 @@ private fun HomeHeader(
     }
 }
 
-/** The signed-in face, or an outlined person when there is none to show; either way the way into 我的. */
+/** The only trailing home action: no account avatar is retained beside the bell. */
 @Composable
-private fun AccountButton(
-    account: HomeAccount?,
+private fun NotificationButton(
+    unreadCount: Int,
     onClick: () -> Unit,
 ) {
-    val label = stringResource(Res.string.tab_profile)
-    Box(
-        modifier = Modifier
-            .size(Sizes.minTouchTarget)
-            .clip(AccountAvatarShape)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+    val label = stringResource(Res.string.tab_notifications)
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(Sizes.minTouchTarget).semantics { contentDescription = label },
     ) {
-        if (account != null) {
-            UserAvatar(url = account.avatarUrl, name = account.name, size = AccountAvatarSize, shape = AccountAvatarShape)
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(AccountAvatarSize)
-                    .cardShadow(AccountAvatarShape, LocalPlazaLayers.current.shadows)
-                    .clip(AccountAvatarShape)
-                    .background(LocalPlazaLayers.current.raised)
-                    // The search pill's outline, for the same reason: on 墨水屏 it is the only edge.
-                    .cardBorder(LocalPlazaLayers.current, AccountAvatarShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(HeaderIconSize))
-            }
+        BadgedBox(
+            badge = {
+                notificationBadgeText(unreadCount)?.let { text ->
+                    Badge { Text(text) }
+                }
+            },
+        ) {
+            Icon(Icons.Outlined.Notifications, contentDescription = null, modifier = Modifier.size(24.dp))
         }
     }
 }
 
-/** 28dp: the account's face at the end of the bar, drawn inside its 48dp target. */
-private val AccountAvatarSize = 28.dp
-
-private val AccountAvatarShape = RoundedCornerShape(8.dp)
-
-/** Where the account's 48dp target stops short of the edge — see the header row that uses it. */
-private val AccountEndInset = 6.dp
+/** Where the bell's 48dp target stops short of the edge. */
+private val NotificationEndInset = 6.dp
 
 /** Between the search pill and 排序. */
 private val HeaderControlGap = 6.dp
