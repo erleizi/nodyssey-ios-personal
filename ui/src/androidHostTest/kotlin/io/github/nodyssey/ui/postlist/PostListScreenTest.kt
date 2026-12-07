@@ -259,7 +259,7 @@ class PostListScreenTest {
         floatingBell.assertDoesNotExist()
         feedList().performTouchInput { moveBy(Offset(0f, -bellHeight)) }
         headerBell.assertIsNotDisplayed()
-        composeRule.onNodeWithContentDescription("搜索").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("排序方式").assertIsDisplayed()
         floatingBell.assertIsDisplayed()
         // enterAlways must switch back as soon as any of the original touch target re-enters.
         feedList().performTouchInput { moveBy(Offset(0f, bellHeight)) }
@@ -861,7 +861,10 @@ class PostListScreenTest {
             assertEquals(2, creations)
         }
         composeRule.onNodeWithContentDescription("第 2 / 100 页").performTouchInput { click() }
-        composeRule.onNodeWithText("跳转到页").assertIsDisplayed()
+        // The sheet exposes its title as pane semantics, not a printed heading. Choose an
+        // actual page key to prove the rail opened a working sheet rather than checking copy.
+        composeRule.onNodeWithText("3").assertIsDisplayed().performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(listOf(2, 1, 3), requested) }
     }
 
     /** A jump names its destination before the rows arrive; otherwise the tap reads as ignored. */
