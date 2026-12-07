@@ -31,4 +31,5 @@
     <string name="vps_manual_label">汇率：%1$s（手动）</string>
     <string name="vps_same_currency">相同币种，汇率固定为 1，无需联网。</string>
     <string name="vps_formula">按续费价 × 汇率 × 剩余天数 ÷ 周期天数估算；不含手续费、迁移费或商家退款规则。</string>
+    <string name="vps_hide_keyboard">收起键盘</string>
 </resources>

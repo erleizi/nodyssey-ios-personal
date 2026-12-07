@@ -31,4 +31,5 @@
     <string name="vps_manual_label">匯率：%1$s（手動）</string>
     <string name="vps_same_currency">相同幣別，匯率固定為 1，無須連線。</string>
     <string name="vps_formula">依續費價 × 匯率 × 剩餘天數 ÷ 週期天數估算；不含手續費、遷移費或商家退款規則。</string>
+    <string name="vps_hide_keyboard">收起鍵盤</string>
 </resources>

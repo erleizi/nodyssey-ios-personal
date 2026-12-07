@@ -4,12 +4,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -34,6 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +63,7 @@ import io.github.nodyssey.ui.resources.vps_cycle_note
 import io.github.nodyssey.ui.resources.vps_done
 import io.github.nodyssey.ui.resources.vps_expiry
 import io.github.nodyssey.ui.resources.vps_formula
+import io.github.nodyssey.ui.resources.vps_hide_keyboard
 import io.github.nodyssey.ui.resources.vps_input_hint
 import io.github.nodyssey.ui.resources.vps_loading
 import io.github.nodyssey.ui.resources.vps_manual_label
@@ -89,14 +101,21 @@ fun VpsCalculatorSheet(
     onDismiss: () -> Unit,
     clock: AppClock = AppClock.System,
 ) {
-    var price by rememberSaveable { mutableStateOf("") }
-    var period by rememberSaveable { mutableStateOf("365") }
-    var expiryText by rememberSaveable { mutableStateOf("") }
-    var asking by rememberSaveable { mutableStateOf("") }
+    // Keep the editable buffer (selection and IME composition included) in the same saveable
+    // state used by sign-in/editor fields. Parse snapshots below; never rewrite text per key.
+    val priceState = rememberTextFieldState()
+    val periodState = rememberTextFieldState("365")
+    val expiryState = rememberTextFieldState()
+    val askingState = rememberTextFieldState()
     var base by rememberSaveable { mutableStateOf("USD") }
     var target by rememberSaveable { mutableStateOf("CNY") }
     var automatic by rememberSaveable { mutableStateOf(true) }
-    var manualRate by rememberSaveable(base, target) { mutableStateOf("") }
+    val manualRateState = rememberTextFieldState()
+    val price = priceState.text.toString()
+    val period = periodState.text.toString()
+    val expiryText = expiryState.text.toString()
+    val asking = askingState.text.toString()
+    val manualRate = manualRateState.text.toString()
     val rateViewModel: VpsCalculatorViewModel = viewModel(factory = VpsCalculatorViewModel.factory(repository))
     DisposableEffect(rateViewModel) { onDispose { rateViewModel.cancelRequest() } }
     val rateState by rateViewModel.rate.collectAsStateWithLifecycle()
@@ -160,75 +179,101 @@ fun VpsCalculatorSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        // Resolve these inside the sheet's own dialog/focus owner, not the parent window.
+        val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val hideKeyboard = {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+            Unit
+        }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().safeDrawingPadding().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            // The sheet owns top/bottom safeDrawing (including IME). Add only horizontal
+            // safe areas here for landscape; do not clear or duplicate its default insets.
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 20.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(Res.string.vps_calculator_privacy), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(Res.string.vps_today, today.toString()), style = MaterialTheme.typography.bodySmall)
-            CurrencySelector(stringResource(Res.string.vps_source_currency), base) { base = it }
-            CalculatorNumber(price, { price = it }, stringResource(Res.string.vps_renewal_price))
-            CalculatorNumber(period, { period = it }, stringResource(Res.string.vps_cycle_days), integer = true)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(30, 90, 180, 365, 730, 1095).forEach { days ->
-                    FilterChip(selected = period == days.toString(), onClick = { period = days.toString() }, label = { Text(days.toString()) })
-                }
+            // Outside the bounded scroll area: decimal/third-party keyboards need not have Done.
+            // Always available, without reserving an empty keyboard-sized spacer when hidden.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = hideKeyboard) { Text(stringResource(Res.string.vps_hide_keyboard)) }
             }
-            Text(stringResource(Res.string.vps_cycle_note), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = expiryText,
-                onValueChange = { expiryText = it.take(10) },
-                label = { Text(stringResource(Res.string.vps_expiry)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
-            )
-            CurrencySelector(stringResource(Res.string.vps_target_currency), target) { target = it }
-            CalculatorNumber(asking, { asking = it }, stringResource(Res.string.vps_selling_price))
-            if (sameCurrency) {
-                Text(provenance)
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(Res.string.vps_auto_rate), modifier = Modifier.weight(1f))
-                    Switch(checked = automatic, onCheckedChange = { automatic = it })
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(Res.string.vps_calculator_privacy), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.vps_today, today.toString()), style = MaterialTheme.typography.bodySmall)
+                CurrencySelector(stringResource(Res.string.vps_source_currency), base) {
+                    if (base != it) manualRateState.clearText()
+                    base = it
                 }
-                if (automatic) {
-                    Text(stringResource(Res.string.vps_rate, base, target))
-                    if (loading) Text(stringResource(Res.string.vps_loading))
-                    fx?.quote?.let { Text(VpsValueCalculator.decimal(it.rate, 6)) }
-                    if (provenance.isNotEmpty()) Text(provenance, style = MaterialTheme.typography.bodySmall)
-                    if (cacheNote.isNotEmpty()) Text(cacheNote, style = MaterialTheme.typography.bodySmall)
-                    TextButton(
-                        onClick = { rateViewModel.load(base, target, enabled = automatic, force = true) },
-                        enabled = !loading,
-                    ) { Text(stringResource(Res.string.vps_refresh)) }
+                CalculatorNumber(priceState, stringResource(Res.string.vps_renewal_price))
+                CalculatorNumber(periodState, stringResource(Res.string.vps_cycle_days), integer = true)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30, 90, 180, 365, 730, 1095).forEach { days ->
+                        FilterChip(selected = period == days.toString(), onClick = { periodState.setTextAndPlaceCursorAtEnd(days.toString()) }, label = { Text(days.toString()) })
+                    }
+                }
+                Text(stringResource(Res.string.vps_cycle_note), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    state = expiryState,
+                    label = { Text(stringResource(Res.string.vps_expiry)) },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    onKeyboardAction = { hideKeyboard() },
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
+                )
+                CurrencySelector(stringResource(Res.string.vps_target_currency), target) {
+                    if (target != it) manualRateState.clearText()
+                    target = it
+                }
+                CalculatorNumber(askingState, stringResource(Res.string.vps_selling_price))
+                if (sameCurrency) {
+                    Text(provenance)
                 } else {
-                    CalculatorNumber(manualRate, { manualRate = it }, stringResource(Res.string.vps_rate, base, target))
-                    Text(stringResource(Res.string.vps_manual_rate), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(Res.string.vps_auto_rate), modifier = Modifier.weight(1f))
+                        Switch(checked = automatic, onCheckedChange = { automatic = it })
+                    }
+                    if (automatic) {
+                        Text(stringResource(Res.string.vps_rate, base, target))
+                        if (loading) Text(stringResource(Res.string.vps_loading))
+                        fx?.quote?.let { Text(VpsValueCalculator.decimal(it.rate, 6)) }
+                        if (provenance.isNotEmpty()) Text(provenance, style = MaterialTheme.typography.bodySmall)
+                        if (cacheNote.isNotEmpty()) Text(cacheNote, style = MaterialTheme.typography.bodySmall)
+                        TextButton(
+                            onClick = { rateViewModel.load(base, target, enabled = automatic, force = true) },
+                            enabled = !loading,
+                        ) { Text(stringResource(Res.string.vps_refresh)) }
+                    } else {
+                        CalculatorNumber(manualRateState, stringResource(Res.string.vps_rate, base, target))
+                        Text(stringResource(Res.string.vps_manual_rate), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(referenceNote, style = MaterialTheme.typography.bodySmall)
                 }
-                Text(referenceNote, style = MaterialTheme.typography.bodySmall)
+                if (value == null) {
+                    Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(resultText.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                    premiumText?.let { Text(it) }
+                    if (value.daysRemaining > value.countedDays) Text(stringResource(Res.string.vps_capped))
+                    TextButton(onClick = {
+                        val text = listOfNotNull(
+                            title,
+                            resultText,
+                            premiumText,
+                            provenance,
+                            cacheNote.takeIf { automatic && !sameCurrency && it.isNotEmpty() },
+                            formula,
+                            referenceNote.takeIf { !sameCurrency },
+                        ).joinToString("\n")
+                        copy(title, text, copyLabel)
+                    }) { Text(copyLabel) }
+                }
+                Text(formula, style = MaterialTheme.typography.bodySmall)
             }
-            if (value == null) {
-                Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(resultText.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                premiumText?.let { Text(it) }
-                if (value.daysRemaining > value.countedDays) Text(stringResource(Res.string.vps_capped))
-                TextButton(onClick = {
-                    val text = listOfNotNull(
-                        title,
-                        resultText,
-                        premiumText,
-                        provenance,
-                        cacheNote.takeIf { automatic && !sameCurrency && it.isNotEmpty() },
-                        formula,
-                        referenceNote.takeIf { !sameCurrency },
-                    ).joinToString("\n")
-                    copy(title, text, copyLabel)
-                }) { Text(copyLabel) }
-            }
-            Text(formula, style = MaterialTheme.typography.bodySmall)
         }
     }
     if (pickDate) {
@@ -242,7 +287,7 @@ fun VpsCalculatorSheet(
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let {
-                        expiryText = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString()
+                        expiryState.setTextAndPlaceCursorAtEnd(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString())
                     }
                     pickDate = false
                 }) { Text(stringResource(Res.string.vps_done)) }
@@ -253,13 +298,22 @@ fun VpsCalculatorSheet(
 }
 
 @Composable
-private fun CalculatorNumber(value: String, onChange: (String) -> Unit, label: String, integer: Boolean = false) {
+internal fun CalculatorNumber(state: TextFieldState, label: String, integer: Boolean = false) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.take(24)) },
+        state = state,
         label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = if (integer) KeyboardType.Number else KeyboardType.Decimal),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (integer) KeyboardType.Number else KeyboardType.Decimal,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Done,
+        ),
+        onKeyboardAction = {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        },
         modifier = Modifier.fillMaxWidth(),
     )
 }

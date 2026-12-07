@@ -31,4 +31,5 @@
     <string name="vps_manual_label">Rate: %1$s (manual)</string>
     <string name="vps_same_currency">Same currency: rate is 1; no network request is needed.</string>
     <string name="vps_formula">Estimate: renewal price × rate × remaining days ÷ cycle days. Fees, migration costs and provider refund policies are excluded.</string>
+    <string name="vps_hide_keyboard">Hide keyboard</string>
 </resources>
