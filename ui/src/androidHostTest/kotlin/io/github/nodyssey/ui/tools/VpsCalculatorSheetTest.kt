@@ -149,7 +149,7 @@ class VpsCalculatorSheetTest {
             PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}) }
         }
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2200-01-01")
-        composeRule.onNodeWithText("选择到期日期").performScrollTo().performClick()
+        composeRule.onNodeWithText("选择到期日期").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("确定").assertExists()
         composeRule.onNodeWithText("取消").performClick()
         composeRule.onNodeWithText("2200-01-01").assertExists()
@@ -222,8 +222,8 @@ class VpsCalculatorSheetTest {
         }
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
-        composeRule.onNodeWithText("选择到期日期").performScrollTo().performClick()
-        composeRule.onNode(hasContentDescription("2027", substring = true) and hasContentDescription("18", substring = true) and hasClickAction()).performClick()
+        composeRule.onNodeWithText("选择到期日期").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        composeRule.onNode(hasContentDescription("18", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("确定").performClick()
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("90").performScrollTo().performClick()
@@ -362,14 +362,14 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
         composeRule.onNodeWithText("中介费数值（%）").assertTextContains("5")
         composeRule.onNodeWithText("买家总支出：952.00 CNY").assertExists()
-        composeRule.onAllNodesWithText("AA 分摊")[1].performScrollTo().performClick()
+        composeRule.onAllNodesWithText("AA 分摊")[1].performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("买家总支出：931.00 CNY").assertExists()
         composeRule.onNodeWithText("卖家净实收：819.00 CNY").assertExists()
-        composeRule.onAllNodesWithText("AA 分摊")[0].performScrollTo().performClick()
+        composeRule.onAllNodesWithText("AA 分摊")[0].performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("买家总支出：896.00 CNY").assertExists()
-        composeRule.onNodeWithText("结果及出售价币种 CNY（人民币）").performScrollTo().performClick()
+        composeRule.onNodeWithText("结果及出售价币种 CNY（人民币）").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("买家总支出：866.00 CNY").assertExists()
-        composeRule.onNodeWithText("固定金额").performScrollTo().performClick()
+        composeRule.onNodeWithText("固定金额").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("买家总支出：847.50 CNY").assertExists()
         composeRule.onNodeWithText("卖家净实收：832.50 CNY").assertExists()
         composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()

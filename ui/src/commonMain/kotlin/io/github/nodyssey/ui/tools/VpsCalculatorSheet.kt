@@ -344,7 +344,7 @@ fun VpsCalculatorSheet(
                     }
                     CalculatorNumber(pushState, stringResource(Res.string.vps_push_fee))
                     Text(stringResource(Res.string.vps_push_currency))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = pushInBase, onClick = { pushInBase = true }, label = { Text(stringResource(Res.string.vps_source_currency) + " " + calculatorCurrencyLabel(base)) })
                         FilterChip(selected = !pushInBase, onClick = { pushInBase = false }, label = { Text(stringResource(Res.string.vps_target_currency) + " " + calculatorCurrencyLabel(target)) })
                     }
