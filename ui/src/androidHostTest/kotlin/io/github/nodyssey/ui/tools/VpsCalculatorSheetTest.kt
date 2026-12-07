@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -221,7 +223,13 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
         composeRule.onNodeWithText("选择到期日期").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
-        composeRule.onNodeWithText("18", useUnmergedTree = true).performClick()
+        try {
+            composeRule.onNodeWithText("18", useUnmergedTree = true).performClick()
+        } catch (failure: AssertionError) {
+            val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true)
+            roots.fetchSemanticsNodes().indices.forEach { index -> println(roots[index].printToString()) }
+            throw failure
+        }
         composeRule.onNodeWithText("确定").performClick()
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("90").performScrollTo().performClick()
