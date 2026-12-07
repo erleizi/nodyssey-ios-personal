@@ -12,6 +12,7 @@ import io.github.plaza.core.net.UploadProgress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -78,7 +79,7 @@ class VpsCalculatorViewModelTest {
         oldStarted.await()
         vm.load("EUR", "CNY", enabled = true, force = false)
         newFinished.await()
-        advanceUntilIdle()
+        vm.rate.first { it.base == "EUR" && !it.loading }
         assertEquals("EUR", vm.rate.value.base)
         assertEquals(8.0, vm.rate.value.result!!.quote!!.rate, 0.0)
         oldRate.complete(Unit)

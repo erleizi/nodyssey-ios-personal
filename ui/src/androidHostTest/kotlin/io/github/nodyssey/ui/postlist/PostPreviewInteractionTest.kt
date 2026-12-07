@@ -3,7 +3,9 @@ package io.github.nodyssey.ui.postlist
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
@@ -78,7 +80,7 @@ class PostPreviewInteractionTest {
                 }
             }
         }
-        composeRule.onAllNodes(hasScrollAction()).onLast().performScrollToIndex(20)
+        composeRule.onAllNodes(hasScrollAction() and hasAnyDescendant(hasText("post 1"))).onLast().performScrollToIndex(20)
         composeRule.waitForIdle()
         val before = positions.firstVisibleItemIndex to positions.firstVisibleItemScrollOffset
         composeRule.onNodeWithText("post 21").performTouchInput { longClick() }

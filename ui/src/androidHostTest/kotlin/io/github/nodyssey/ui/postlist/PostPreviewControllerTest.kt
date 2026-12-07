@@ -8,6 +8,7 @@ import io.github.nodyssey.data.ReadingPosition
 import io.github.nodyssey.data.RoomReadingPositionStore
 import io.github.nodyssey.data.inMemoryDatabase
 import io.github.nodyssey.data.local.NodeSeekDatabase
+import io.github.plaza.core.AppDispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -38,7 +39,7 @@ class PostPreviewControllerTest {
     @Before
     fun setUp() {
         database = inMemoryDatabase(dispatcher)
-        repository = OfflineFirstPostRepository(database, remote, clock)
+        repository = OfflineFirstPostRepository(database, remote, clock, dispatchers = AppDispatchers(dispatcher, dispatcher))
     }
 
     @After

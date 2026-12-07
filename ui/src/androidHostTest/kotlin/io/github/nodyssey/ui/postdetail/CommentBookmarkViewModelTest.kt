@@ -7,6 +7,7 @@ import io.github.nodyssey.data.MutableClock
 import io.github.nodyssey.data.OfflineFirstPostRepository
 import io.github.nodyssey.data.inMemoryDatabase
 import io.github.nodyssey.data.local.NodeSeekDatabase
+import io.github.plaza.core.AppDispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,7 +39,7 @@ class CommentBookmarkViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         database = inMemoryDatabase(dispatcher)
-        repository = OfflineFirstPostRepository(database, remote, clock)
+        repository = OfflineFirstPostRepository(database, remote, clock, dispatchers = AppDispatchers(dispatcher, dispatcher))
         remote.detailResult = { postId, page ->
             FakePostRemoteDataSource.detail(postId, page, commentCount = 2, totalPages = 1)
         }

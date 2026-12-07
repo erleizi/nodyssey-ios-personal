@@ -9,6 +9,7 @@ import io.github.nodyssey.data.MessageRepository
 import io.github.nodyssey.data.MessageThread
 import io.github.nodyssey.data.NotificationRepository
 import io.github.nodyssey.data.NotificationTab
+import io.github.nodyssey.data.PinnedConversation
 import io.github.nodyssey.data.PreferencesConversationOrganizerStore
 import io.github.nodyssey.data.SearchRepository
 import io.github.nodyssey.data.UserNoteStore
@@ -23,6 +24,8 @@ import io.github.plaza.core.net.SiteError
 import io.github.plaza.core.net.SiteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -190,15 +193,30 @@ class NotificationsViewModelTest {
         val backing = PreferenceDataStoreFactory.create(scope = backgroundScope) {
             directory.resolve("settings.preferences_pb")
         }
-        val organizer = PreferencesConversationOrganizerStore(backing)
+        val persistent = PreferencesConversationOrganizerStore(backing)
+        val completedWrites = MutableStateFlow(0)
+        val organizer = object : ConversationOrganizerStore by persistent {
+            override suspend fun pin(contact: PinnedConversation) {
+                persistent.pin(contact)
+                completedWrites.value++
+            }
+
+            override suspend fun unpin(uid: Long) {
+                persistent.unpin(uid)
+                completedWrites.value++
+            }
+        }
         val model = viewModel(FakeApi(counts = "{}"), messages = FakeMessages(), organizer = organizer)
         advanceUntilIdle()
         val contact = model.uiState.value.conversations.single()
         model.toggleConversationPin(contact)
         model.toggleConversationPin(contact)
+        // advanceUntilIdle alone may return while backgroundScope's DataStore write is suspended.
+        completedWrites.first { it == 2 }
         advanceUntilIdle()
         assertEquals(emptyList<Long>(), model.uiState.value.pinnedConversations.map { it.uid })
         model.toggleConversationPin(contact)
+        completedWrites.first { it == 3 }
         advanceUntilIdle()
         assertEquals(listOf(contact.uid), model.uiState.value.pinnedConversations.map { it.uid })
         model.toggleConversationPin(contact.copy(isSystem = true))

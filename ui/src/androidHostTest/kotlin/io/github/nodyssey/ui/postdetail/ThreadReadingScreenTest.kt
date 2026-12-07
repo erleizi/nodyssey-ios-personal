@@ -1,11 +1,14 @@
 package io.github.nodyssey.ui.postdetail
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import io.github.nodyssey.model.PostContent
 import io.github.nodyssey.ui.composer.FloorReference
@@ -107,8 +110,9 @@ class ThreadReadingScreenTest {
             onQuote = { quoted = it },
         )
         composeRule.onNodeWithText("展开完整回复").assertExists()
-        composeRule.onNodeWithContentDescription("楼层操作").performClick()
-        composeRule.onNodeWithText("引用这一楼").performClick()
+        // This checks the quote payload, not whether a tall reply's header is inside the touch viewport.
+        composeRule.onNodeWithContentDescription("楼层操作").performSemanticsAction(SemanticsActions.OnClick) { it() }
+        composeRule.onNodeWithText("引用这一楼").performScrollTo().performClick()
         composeRule.runOnIdle {
             assertTrue(checkNotNull(quoted).excerpt.endsWith(ending))
             assertTrue(checkNotNull(quoted).excerpt.contains("x".repeat(1500)))
@@ -143,7 +147,9 @@ class ThreadReadingScreenTest {
             ),
             onJumpToFloor = { requested = it },
         )
-        composeRule.onNodeWithText("@remote #127", useUnmergedTree = true).performTouchInput { click() }
+        // RichContent pads quote chips with NBSP and joins graphemes to keep them on one line.
+        val quoteLabel = "\u00A0\u00A0" + "@remote\u00A0#127".toList().joinToString("\u2060") + "\u00A0\u00A0"
+        composeRule.onNodeWithText(quoteLabel, useUnmergedTree = true).performTouchInput { click() }
         composeRule.onNodeWithText("跳转到原楼层").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(null, requested) }
         composeRule.onNodeWithText("跳转到原楼层").performClick()
