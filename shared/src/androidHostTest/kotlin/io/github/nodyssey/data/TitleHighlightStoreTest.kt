@@ -35,8 +35,12 @@ class TitleHighlightStoreTest {
             store.add(TitleKeywordKind.ALERT, "watched")
             assertFalse(store.addHighlight("  "))
             assertTrue(store.addHighlight("  VPS  "))
+            // The DAO orders by addedAtMillis; a frozen clock leaves ties unspecified in SQLite.
+            // Advance before the duplicate too, so this still verifies it does not move the rule.
+            clock.advanceBy(1)
             assertTrue(store.addHighlight("vps"))
             assertTrue(store.addHighlight("İ😀"))
+            clock.advanceBy(1)
             assertTrue(store.addHighlight("(a+)+$"))
             assertEquals(listOf("VPS", "İ😀", "(a+)+$"), store.highlightKeywords.first())
             database.close()
