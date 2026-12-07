@@ -21,12 +21,13 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -196,7 +197,7 @@ class VpsCalculatorSheetTest {
         asking.performScrollTo().performTextInput("中")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         asking.performTextReplacement("")
-        composeRule.onNode(isToggleable() and hasAnySibling(hasText("自动获取参考汇率"))).performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
         val manualRate = composeRule.onNodeWithText("汇率：1 USD = ? CNY")
         manualRate.performScrollTo().performTextInput(".")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
@@ -222,13 +223,13 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
         composeRule.onNodeWithText("选择到期日期").performScrollTo().performClick()
-        composeRule.onNodeWithText("18", useUnmergedTree = true).performClick()
+        composeRule.onNode(hasContentDescription("2027", substring = true) and hasContentDescription("18", substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithText("确定").performClick()
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("90").performScrollTo().performClick()
         composeRule.onNodeWithText("付款周期（天，可修改）").assertTextContains("90")
         composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextInput("840")
-        composeRule.onNode(isToggleable() and hasAnySibling(hasText("自动获取参考汇率"))).performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
         composeRule.onNodeWithText("汇率：1 USD = ? CNY").performScrollTo().performTextInput("7.25")
         composeRule.runOnIdle { visible = false }
         composeRule.runOnIdle { visible = true }
@@ -358,7 +359,7 @@ class VpsCalculatorSheetTest {
         push.performScrollTo().performTextReplacement("10")
         composeRule.onNodeWithText("买家总支出：910.00 CNY").assertExists()
         composeRule.onNodeWithText("卖家净实收：840.00 CNY").assertExists()
-        composeRule.onNode(isToggleable() and hasAnySibling(hasText("中介费"))).performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
         composeRule.onNodeWithText("中介费数值（%）").assertTextContains("5")
         composeRule.onNodeWithText("买家总支出：952.00 CNY").assertExists()
         composeRule.onAllNodesWithText("AA 分摊")[1].performScrollTo().performClick()

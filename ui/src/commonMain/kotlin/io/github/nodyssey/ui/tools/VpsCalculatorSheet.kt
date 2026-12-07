@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -241,6 +243,8 @@ fun VpsCalculatorSheet(
     }
     val copy = rememberClipboardCopy()
     val copyLabel = stringResource(Res.string.vps_copy)
+    val automaticRateLabel = stringResource(Res.string.vps_auto_rate)
+    val brokerFeeLabel = stringResource(Res.string.vps_broker_enabled)
     Surface(modifier = modifier, tonalElevation = 3.dp) {
         // Resolve the active content's focus owner; this panel does not create a modal dialog.
         val focusManager = LocalFocusManager.current
@@ -310,7 +314,7 @@ fun VpsCalculatorSheet(
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(Res.string.vps_auto_rate), modifier = Modifier.weight(1f))
-                            Switch(checked = automatic, onCheckedChange = { automatic = it })
+                            Switch(checked = automatic, onCheckedChange = { automatic = it }, modifier = Modifier.semantics { contentDescription = automaticRateLabel })
                         }
                         if (automatic) {
                             Text(stringResource(Res.string.vps_rate, base, target))
@@ -337,7 +341,7 @@ fun VpsCalculatorSheet(
                     FeePayerSelector(stringResource(Res.string.vps_push_payer), pushPayer) { pushPayer = it }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(stringResource(Res.string.vps_broker_enabled), modifier = Modifier.weight(1f))
-                        Switch(checked = brokerEnabled, onCheckedChange = { brokerEnabled = it })
+                        Switch(checked = brokerEnabled, onCheckedChange = { brokerEnabled = it }, modifier = Modifier.semantics { contentDescription = brokerFeeLabel })
                     }
                     if (brokerEnabled) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
