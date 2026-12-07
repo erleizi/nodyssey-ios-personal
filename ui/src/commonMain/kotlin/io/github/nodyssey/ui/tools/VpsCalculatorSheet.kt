@@ -26,13 +26,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,27 +49,49 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
+import io.github.nodyssey.data.tools.VpsTradeSettlement
 import io.github.nodyssey.data.tools.VpsValueCalculator
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.vps_auto_rate
+import io.github.nodyssey.ui.resources.vps_broker_basis
+import io.github.nodyssey.ui.resources.vps_broker_enabled
+import io.github.nodyssey.ui.resources.vps_broker_fixed
+import io.github.nodyssey.ui.resources.vps_broker_off
+import io.github.nodyssey.ui.resources.vps_broker_payer
+import io.github.nodyssey.ui.resources.vps_broker_percent
+import io.github.nodyssey.ui.resources.vps_broker_value
+import io.github.nodyssey.ui.resources.vps_buyer_total
 import io.github.nodyssey.ui.resources.vps_calculator_privacy
 import io.github.nodyssey.ui.resources.vps_calculator_title
 import io.github.nodyssey.ui.resources.vps_cancel
 import io.github.nodyssey.ui.resources.vps_capped
+import io.github.nodyssey.ui.resources.vps_close
 import io.github.nodyssey.ui.resources.vps_copy
 import io.github.nodyssey.ui.resources.vps_cycle_days
 import io.github.nodyssey.ui.resources.vps_cycle_note
 import io.github.nodyssey.ui.resources.vps_done
+import io.github.nodyssey.ui.resources.vps_expand
 import io.github.nodyssey.ui.resources.vps_expiry
+import io.github.nodyssey.ui.resources.vps_fee_detail
+import io.github.nodyssey.ui.resources.vps_fee_invalid
+import io.github.nodyssey.ui.resources.vps_fee_missing_price
 import io.github.nodyssey.ui.resources.vps_formula
 import io.github.nodyssey.ui.resources.vps_hide_keyboard
 import io.github.nodyssey.ui.resources.vps_input_hint
 import io.github.nodyssey.ui.resources.vps_loading
 import io.github.nodyssey.ui.resources.vps_manual_label
 import io.github.nodyssey.ui.resources.vps_manual_rate
+import io.github.nodyssey.ui.resources.vps_minimize
 import io.github.nodyssey.ui.resources.vps_no_percent
+import io.github.nodyssey.ui.resources.vps_panel_title
+import io.github.nodyssey.ui.resources.vps_payer_buyer
+import io.github.nodyssey.ui.resources.vps_payer_seller
+import io.github.nodyssey.ui.resources.vps_payer_split
 import io.github.nodyssey.ui.resources.vps_pick_date
 import io.github.nodyssey.ui.resources.vps_premium
+import io.github.nodyssey.ui.resources.vps_push_currency
+import io.github.nodyssey.ui.resources.vps_push_fee
+import io.github.nodyssey.ui.resources.vps_push_payer
 import io.github.nodyssey.ui.resources.vps_rate
 import io.github.nodyssey.ui.resources.vps_rate_cached
 import io.github.nodyssey.ui.resources.vps_rate_failed
@@ -81,6 +102,8 @@ import io.github.nodyssey.ui.resources.vps_refresh
 import io.github.nodyssey.ui.resources.vps_renewal_price
 import io.github.nodyssey.ui.resources.vps_result
 import io.github.nodyssey.ui.resources.vps_same_currency
+import io.github.nodyssey.ui.resources.vps_seller_negative
+import io.github.nodyssey.ui.resources.vps_seller_net
 import io.github.nodyssey.ui.resources.vps_selling_price
 import io.github.nodyssey.ui.resources.vps_source_currency
 import io.github.nodyssey.ui.resources.vps_target_currency
@@ -93,13 +116,17 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
-/** This sheet exists only after the reader opens its button, so no background FX requests occur. */
+/** Non-modal content docked below the live thread; created only after an explicit open. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VpsCalculatorSheet(
     repository: ReferenceExchangeRateRepository,
     onDismiss: () -> Unit,
     clock: AppClock = AppClock.System,
+    modifier: Modifier = Modifier,
+    minimized: Boolean = false,
+    onMinimize: () -> Unit = {},
+    onExpand: () -> Unit = {},
 ) {
     // Keep the editable buffer (selection and IME composition included) in the same saveable
     // state used by sign-in/editor fields. Parse snapshots below; never rewrite text per key.
@@ -111,6 +138,13 @@ fun VpsCalculatorSheet(
     var target by rememberSaveable { mutableStateOf("CNY") }
     var automatic by rememberSaveable { mutableStateOf(true) }
     val manualRateState = rememberTextFieldState()
+    val pushState = rememberTextFieldState("0")
+    val brokerState = rememberTextFieldState("5")
+    var pushInBase by rememberSaveable { mutableStateOf(true) }
+    var pushPayer by rememberSaveable { mutableStateOf(VpsTradeSettlement.FeePayer.BUYER) }
+    var brokerEnabled by rememberSaveable { mutableStateOf(false) }
+    var brokerMode by rememberSaveable { mutableStateOf(VpsTradeSettlement.BrokerFeeMode.PERCENT) }
+    var brokerPayer by rememberSaveable { mutableStateOf(VpsTradeSettlement.FeePayer.BUYER) }
     val price = priceState.text.toString()
     val period = periodState.text.toString()
     val expiryText = expiryState.text.toString()
@@ -173,13 +207,42 @@ fun VpsCalculatorSheet(
         fx?.fromCache == true -> stringResource(Res.string.vps_rate_cached)
         else -> ""
     }
+    val pushAmount = pushState.text.toString().toDoubleOrNull()
+    val convertedPush = if (pushInBase && !sameCurrency) {
+        if (pushAmount != null && rate != null) pushAmount * rate else null
+    } else {
+        pushAmount
+    }
+    val settlement = if (value != null && asking.isNotBlank() && convertedPush != null) {
+        VpsTradeSettlement.calculate(
+            transactionPrice = asking.toDoubleOrNull() ?: Double.NaN,
+            pushFee = convertedPush,
+            pushPayer = pushPayer,
+            brokerEnabled = brokerEnabled,
+            brokerMode = brokerMode,
+            brokerValue = if (brokerEnabled) brokerState.text.toString().toDoubleOrNull() ?: Double.NaN else 0.0,
+            brokerPayer = brokerPayer,
+            currency = target,
+        )
+    } else {
+        null
+    }
+    val feeMissing = stringResource(if (asking.isBlank()) Res.string.vps_fee_missing_price else Res.string.vps_fee_invalid)
+    val feeLines = settlement?.let {
+        listOf(
+            stringResource(Res.string.vps_buyer_total, VpsValueCalculator.decimal(it.buyerTotal), target),
+            stringResource(Res.string.vps_seller_net, VpsValueCalculator.decimal(it.sellerNet), target),
+            stringResource(Res.string.vps_fee_detail, stringResource(Res.string.vps_push_fee), VpsValueCalculator.decimal(it.pushFee), VpsValueCalculator.decimal(it.buyerPushFee), VpsValueCalculator.decimal(it.sellerPushFee), target),
+            stringResource(Res.string.vps_fee_detail, stringResource(Res.string.vps_broker_enabled), VpsValueCalculator.decimal(it.brokerFee), VpsValueCalculator.decimal(it.buyerBrokerFee), VpsValueCalculator.decimal(it.sellerBrokerFee), target),
+            stringResource(Res.string.vps_broker_basis, VpsValueCalculator.decimal(it.transactionPrice), target),
+            stringResource(Res.string.vps_push_currency) + ": " + pushState.text + " " + if (pushInBase) base else target,
+            if (brokerEnabled) stringResource(Res.string.vps_broker_value, if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "%" else target) + ": " + brokerState.text else stringResource(Res.string.vps_broker_off),
+        )
+    }
     val copy = rememberClipboardCopy()
     val copyLabel = stringResource(Res.string.vps_copy)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        // Resolve these inside the sheet's own dialog/focus owner, not the parent window.
+    Surface(modifier = modifier, tonalElevation = 3.dp) {
+        // Resolve the active content's focus owner; this panel does not create a modal dialog.
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
         val hideKeyboard = {
@@ -188,91 +251,131 @@ fun VpsCalculatorSheet(
             Unit
         }
         Column(
-            // The sheet owns top/bottom safeDrawing (including IME). Add only horizontal
-            // safe areas here for landscape; do not clear or duplicate its default insets.
+            // ThreadCalculatorLayout owns bottom safeDrawing/IME once for both panes.
+            // Only horizontal safe areas belong to the dock itself.
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 20.dp),
         ) {
             // Outside the bounded scroll area: decimal/third-party keyboards need not have Done.
             // Always available, without reserving an empty keyboard-sized spacer when hidden.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = hideKeyboard) { Text(stringResource(Res.string.vps_hide_keyboard)) }
+                Text(stringResource(Res.string.vps_panel_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (!minimized) {
+                    TextButton(onClick = hideKeyboard) { Text(stringResource(Res.string.vps_hide_keyboard)) }
+                }
+                TextButton(onClick = {
+                    hideKeyboard()
+                    pickDate = false
+                    if (minimized) onExpand() else onMinimize()
+                }) { Text(stringResource(if (minimized) Res.string.vps_expand else Res.string.vps_minimize)) }
+                TextButton(onClick = {
+                    hideKeyboard()
+                    onDismiss()
+                }) { Text(stringResource(Res.string.vps_close)) }
             }
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(stringResource(Res.string.vps_calculator_privacy), style = MaterialTheme.typography.bodySmall)
-                Text(stringResource(Res.string.vps_today, today.toString()), style = MaterialTheme.typography.bodySmall)
-                CurrencySelector(stringResource(Res.string.vps_source_currency), base) {
-                    if (base != it) manualRateState.clearText()
-                    base = it
-                }
-                CalculatorNumber(priceState, stringResource(Res.string.vps_renewal_price))
-                CalculatorNumber(periodState, stringResource(Res.string.vps_cycle_days), integer = true)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 90, 180, 365, 730, 1095).forEach { days ->
-                        FilterChip(selected = period == days.toString(), onClick = { periodState.setTextAndPlaceCursorAtEnd(days.toString()) }, label = { Text(days.toString()) })
+            if (!minimized) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(Res.string.vps_calculator_privacy), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(Res.string.vps_today, today.toString()), style = MaterialTheme.typography.bodySmall)
+                    CurrencySelector(stringResource(Res.string.vps_source_currency), base) {
+                        if (base != it) manualRateState.clearText()
+                        base = it
                     }
-                }
-                Text(stringResource(Res.string.vps_cycle_note), style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    state = expiryState,
-                    label = { Text(stringResource(Res.string.vps_expiry)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    onKeyboardAction = { hideKeyboard() },
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
-                )
-                CurrencySelector(stringResource(Res.string.vps_target_currency), target) {
-                    if (target != it) manualRateState.clearText()
-                    target = it
-                }
-                CalculatorNumber(askingState, stringResource(Res.string.vps_selling_price))
-                if (sameCurrency) {
-                    Text(provenance)
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(Res.string.vps_auto_rate), modifier = Modifier.weight(1f))
-                        Switch(checked = automatic, onCheckedChange = { automatic = it })
+                    CalculatorNumber(priceState, stringResource(Res.string.vps_renewal_price))
+                    CalculatorNumber(periodState, stringResource(Res.string.vps_cycle_days), integer = true)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(30, 90, 180, 365, 730, 1095).forEach { days ->
+                            FilterChip(selected = period == days.toString(), onClick = { periodState.setTextAndPlaceCursorAtEnd(days.toString()) }, label = { Text(days.toString()) })
+                        }
                     }
-                    if (automatic) {
-                        Text(stringResource(Res.string.vps_rate, base, target))
-                        if (loading) Text(stringResource(Res.string.vps_loading))
-                        fx?.quote?.let { Text(VpsValueCalculator.decimal(it.rate, 6)) }
-                        if (provenance.isNotEmpty()) Text(provenance, style = MaterialTheme.typography.bodySmall)
-                        if (cacheNote.isNotEmpty()) Text(cacheNote, style = MaterialTheme.typography.bodySmall)
-                        TextButton(
-                            onClick = { rateViewModel.load(base, target, enabled = automatic, force = true) },
-                            enabled = !loading,
-                        ) { Text(stringResource(Res.string.vps_refresh)) }
+                    Text(stringResource(Res.string.vps_cycle_note), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        state = expiryState,
+                        label = { Text(stringResource(Res.string.vps_expiry)) },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        onKeyboardAction = { hideKeyboard() },
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
+                    )
+                    CurrencySelector(stringResource(Res.string.vps_target_currency), target) {
+                        if (target != it) manualRateState.clearText()
+                        target = it
+                    }
+                    CalculatorNumber(askingState, stringResource(Res.string.vps_selling_price))
+                    if (sameCurrency) {
+                        Text(provenance)
                     } else {
-                        CalculatorNumber(manualRateState, stringResource(Res.string.vps_rate, base, target))
-                        Text(stringResource(Res.string.vps_manual_rate), style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(Res.string.vps_auto_rate), modifier = Modifier.weight(1f))
+                            Switch(checked = automatic, onCheckedChange = { automatic = it })
+                        }
+                        if (automatic) {
+                            Text(stringResource(Res.string.vps_rate, base, target))
+                            if (loading) Text(stringResource(Res.string.vps_loading))
+                            fx?.quote?.let { Text(VpsValueCalculator.decimal(it.rate, 6)) }
+                            if (provenance.isNotEmpty()) Text(provenance, style = MaterialTheme.typography.bodySmall)
+                            if (cacheNote.isNotEmpty()) Text(cacheNote, style = MaterialTheme.typography.bodySmall)
+                            TextButton(
+                                onClick = { rateViewModel.load(base, target, enabled = automatic, force = true) },
+                                enabled = !loading,
+                            ) { Text(stringResource(Res.string.vps_refresh)) }
+                        } else {
+                            CalculatorNumber(manualRateState, stringResource(Res.string.vps_rate, base, target))
+                            Text(stringResource(Res.string.vps_manual_rate), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(referenceNote, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(referenceNote, style = MaterialTheme.typography.bodySmall)
+                    CalculatorNumber(pushState, stringResource(Res.string.vps_push_fee))
+                    Text(stringResource(Res.string.vps_push_currency))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = pushInBase, onClick = { pushInBase = true }, label = { Text(stringResource(Res.string.vps_source_currency) + " " + base) })
+                        FilterChip(selected = !pushInBase, onClick = { pushInBase = false }, label = { Text(stringResource(Res.string.vps_target_currency) + " " + target) })
+                    }
+                    FeePayerSelector(stringResource(Res.string.vps_push_payer), pushPayer) { pushPayer = it }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(Res.string.vps_broker_enabled), modifier = Modifier.weight(1f))
+                        Switch(checked = brokerEnabled, onCheckedChange = { brokerEnabled = it })
+                    }
+                    if (brokerEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT, onClick = { brokerMode = VpsTradeSettlement.BrokerFeeMode.PERCENT }, label = { Text(stringResource(Res.string.vps_broker_percent)) })
+                            FilterChip(selected = brokerMode == VpsTradeSettlement.BrokerFeeMode.FIXED, onClick = { brokerMode = VpsTradeSettlement.BrokerFeeMode.FIXED }, label = { Text(stringResource(Res.string.vps_broker_fixed)) })
+                        }
+                        CalculatorNumber(brokerState, stringResource(Res.string.vps_broker_value, if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "%" else target))
+                        FeePayerSelector(stringResource(Res.string.vps_broker_payer), brokerPayer) { brokerPayer = it }
+                    }
+                    if (feeLines != null) {
+                        feeLines.forEach { Text(it) }
+                        if (settlement?.sellerNetNegative == true) Text(stringResource(Res.string.vps_seller_negative))
+                    } else {
+                        Text(feeMissing, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (value == null) {
+                        Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(resultText.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                        premiumText?.let { Text(it) }
+                        if (value.daysRemaining > value.countedDays) Text(stringResource(Res.string.vps_capped))
+                        TextButton(enabled = asking.isBlank() || settlement != null, onClick = {
+                            val text = (
+                                listOfNotNull(
+                                    title,
+                                    resultText,
+                                    premiumText,
+                                    provenance,
+                                    cacheNote.takeIf { automatic && !sameCurrency && it.isNotEmpty() },
+                                    formula,
+                                    referenceNote.takeIf { !sameCurrency },
+                                ) + (feeLines ?: listOf(feeMissing))
+                                ).joinToString("\n")
+                            copy(title, text, copyLabel)
+                        }) { Text(copyLabel) }
+                    }
+                    Text(formula, style = MaterialTheme.typography.bodySmall)
                 }
-                if (value == null) {
-                    Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text(resultText.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                    premiumText?.let { Text(it) }
-                    if (value.daysRemaining > value.countedDays) Text(stringResource(Res.string.vps_capped))
-                    TextButton(onClick = {
-                        val text = listOfNotNull(
-                            title,
-                            resultText,
-                            premiumText,
-                            provenance,
-                            cacheNote.takeIf { automatic && !sameCurrency && it.isNotEmpty() },
-                            formula,
-                            referenceNote.takeIf { !sameCurrency },
-                        ).joinToString("\n")
-                        copy(title, text, copyLabel)
-                    }) { Text(copyLabel) }
-                }
-                Text(formula, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -333,6 +436,21 @@ private fun CurrencySelector(label: String, selected: String, onSelect: (String)
                     })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FeePayerSelector(label: String, selected: VpsTradeSettlement.FeePayer, onSelect: (VpsTradeSettlement.FeePayer) -> Unit) {
+    Text(label, style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        VpsTradeSettlement.FeePayer.entries.forEach { payer ->
+            val resource = when (payer) {
+                VpsTradeSettlement.FeePayer.BUYER -> Res.string.vps_payer_buyer
+                VpsTradeSettlement.FeePayer.SELLER -> Res.string.vps_payer_seller
+                VpsTradeSettlement.FeePayer.SPLIT -> Res.string.vps_payer_split
+            }
+            FilterChip(selected = selected == payer, onClick = { onSelect(payer) }, label = { Text(stringResource(resource)) })
         }
     }
 }

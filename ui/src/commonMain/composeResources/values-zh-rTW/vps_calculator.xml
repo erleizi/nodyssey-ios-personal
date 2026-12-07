@@ -9,7 +9,7 @@
     <string name="vps_expiry">到期日期（YYYY-MM-DD）</string>
     <string name="vps_pick_date">選擇到期日期</string>
     <string name="vps_today">計算日期：%1$s（本機日期）</string>
-    <string name="vps_selling_price">對方售價（選填）</string>
+    <string name="vps_selling_price">交易價（不含費用，選填）</string>
     <string name="vps_auto_rate">自動取得參考匯率</string>
     <string name="vps_rate">匯率：1 %1$s = ? %2$s</string>
     <string name="vps_loading">正在取得參考匯率…</string>
@@ -22,7 +22,7 @@
     <string name="vps_rate_failed">匯率取得失敗。可以重試，或關閉自動取得後手動輸入。</string>
     <string name="vps_input_hint">輸入有效的續費價格、週期、到期日和匯率後自動計算；售價須使用結果幣別。</string>
     <string name="vps_result">剩餘 %1$d 天 · 剩餘價值 %2$s %3$s</string>
-    <string name="vps_premium">溢價／折價：%1$s %2$s（%3$s）</string>
+    <string name="vps_premium">溢價／折價（交易價減殘值，未計費）：%1$s %2$s（%3$s）</string>
     <string name="vps_no_percent">剩餘價值為零，不計算百分比</string>
     <string name="vps_capped">到期日超過一個付款週期，僅計算一個週期。多週期付款請調整週期與總價。</string>
     <string name="vps_copy">複製計算結果</string>
@@ -32,4 +32,27 @@
     <string name="vps_same_currency">相同幣別，匯率固定為 1，無須連線。</string>
     <string name="vps_formula">依續費價 × 匯率 × 剩餘天數 ÷ 週期天數估算；不含手續費、遷移費或商家退款規則。</string>
     <string name="vps_hide_keyboard">收起鍵盤</string>
+    <string name="vps_panel_title">計算器</string>
+    <string name="vps_minimize">收起</string>
+    <string name="vps_expand">展開</string>
+    <string name="vps_close">關閉</string>
+    <string name="vps_push_fee">Push 費用</string>
+    <string name="vps_push_currency">Push 費用幣別</string>
+    <string name="vps_push_payer">Push 費用承擔</string>
+    <string name="vps_broker_enabled">中介費</string>
+    <string name="vps_broker_percent">按交易價比例</string>
+    <string name="vps_broker_fixed">固定金額</string>
+    <string name="vps_broker_value">中介費數值（%1$s）</string>
+    <string name="vps_broker_payer">中介費承擔</string>
+    <string name="vps_payer_buyer">買家承擔</string>
+    <string name="vps_payer_seller">賣家承擔</string>
+    <string name="vps_payer_split">AA 分攤</string>
+    <string name="vps_buyer_total">買家總支出：%1$s %2$s</string>
+    <string name="vps_seller_net">賣家淨實收：%1$s %2$s</string>
+    <string name="vps_fee_detail">%1$s：%2$s %5$s（買家 %3$s；賣家 %4$s）</string>
+    <string name="vps_broker_basis">中介比例基數為交易價 %1$s %2$s，不含 Push 或其他費用；AA 尾差歸買家。</string>
+    <string name="vps_fee_missing_price">填寫交易價後計算費用；原始殘值不含費用。</string>
+    <string name="vps_fee_invalid">費用結算不可算：請核對交易價、費用及可用匯率，金額須為有效非負數。</string>
+    <string name="vps_seller_negative">注意：賣家淨實收為負，費用超過交易價。</string>
+    <string name="vps_broker_off">中介費已關閉</string>
 </resources>

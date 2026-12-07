@@ -6,6 +6,7 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -17,14 +18,19 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -33,11 +39,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
+import io.github.nodyssey.model.PostContent
+import io.github.nodyssey.ui.postdetail.PostDetailScreen
+import io.github.nodyssey.ui.postdetail.PostDetailUiState
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.HttpRequest
 import io.github.plaza.core.net.HttpResponse
 import io.github.plaza.core.net.HttpTransport
 import io.github.plaza.core.net.UploadProgress
+import io.github.plaza.core.richtext.InlineNode
+import io.github.plaza.core.richtext.RichNode
 import io.github.plaza.designsys.theme.PlazaTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +103,7 @@ class VpsCalculatorSheetTest {
         }
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
-        composeRule.onNodeWithText("对方出售价（选填）").performScrollTo().performTextInput("840")
+        composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextInput("840")
         composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()
         composeRule.runOnIdle {
             val sent = synchronized(requests) { requests.toList() }
@@ -148,20 +159,25 @@ class VpsCalculatorSheetTest {
         showSheet()
         val date = composeRule.onNodeWithText("到期日期（YYYY-MM-DD）")
         date.performScrollTo().performTextInput("2026-12-31")
-        date.performTextInputSelection(TextRange(4)).performTextInput("中")
+        date.performTextInputSelection(TextRange(4))
+        date.performTextInput("中")
         date.assertTextContains("2026中-12-31")
         date.performTextReplacement("2026-12-31")
-        date.performTextInputSelection(TextRange(10)).performTextInput("😀")
+        date.performTextInputSelection(TextRange(10))
+        date.performTextInput("😀")
         date.assertTextContains("2026-12-31😀")
         // Selection replacement must replace the whole surrogate pair, not leave a lone half.
-        date.performTextInputSelection(TextRange(10, 12)).performTextInput("x")
+        date.performTextInputSelection(TextRange(10, 12))
+        date.performTextInput("x")
         date.assertTextContains("2026-12-31x")
         val price = composeRule.onNodeWithText("每周期续费价格")
         val original = "123456789012345678901234"
         price.performScrollTo().performTextInput(original)
-        price.performTextInputSelection(TextRange(12)).performTextInput("😀")
+        price.performTextInputSelection(TextRange(12))
+        price.performTextInput("😀")
         price.assertTextContains(original.take(12) + "😀" + original.drop(12))
-        price.performTextInputSelection(TextRange(12, 14)).performTextInput("中")
+        price.performTextInputSelection(TextRange(12, 14))
+        price.performTextInput("中")
         price.assertTextContains(original.take(12) + "中" + original.drop(12))
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         date.performScrollTo().performTextReplacement("2027-03-17")
@@ -176,11 +192,11 @@ class VpsCalculatorSheetTest {
         period.performScrollTo().performTextReplacement("0")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         period.performTextReplacement("365")
-        val asking = composeRule.onNodeWithText("对方出售价（选填）")
+        val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
         asking.performScrollTo().performTextInput("中")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         asking.performTextReplacement("")
-        composeRule.onNode(isToggleable()).performScrollTo().performClick()
+        composeRule.onNode(isToggleable() and hasAnySibling(hasText("自动获取参考汇率"))).performScrollTo().performClick()
         val manualRate = composeRule.onNodeWithText("汇率：1 USD = ? CNY")
         manualRate.performScrollTo().performTextInput(".")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
@@ -211,15 +227,15 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("90").performScrollTo().performClick()
         composeRule.onNodeWithText("付款周期（天，可修改）").assertTextContains("90")
-        composeRule.onNodeWithText("对方出售价（选填）").performScrollTo().performTextInput("840")
-        composeRule.onNode(isToggleable()).performScrollTo().performClick()
+        composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextInput("840")
+        composeRule.onNode(isToggleable() and hasAnySibling(hasText("自动获取参考汇率"))).performScrollTo().performClick()
         composeRule.onNodeWithText("汇率：1 USD = ? CNY").performScrollTo().performTextInput("7.25")
         composeRule.runOnIdle { visible = false }
         composeRule.runOnIdle { visible = true }
         composeRule.onNodeWithText("每周期续费价格").assertTextContains("365")
         composeRule.onNodeWithText("付款周期（天，可修改）").assertTextContains("90")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
-        composeRule.onNodeWithText("对方出售价（选填）").assertTextContains("840")
+        composeRule.onNodeWithText("交易价（不含费用，选填）").assertTextContains("840")
         composeRule.onNodeWithText("汇率：1 USD = ? CNY").assertTextContains("7.25")
         composeRule.onNodeWithText("USD").performScrollTo().performClick()
         composeRule.onNodeWithText("EUR").performClick()
@@ -246,7 +262,7 @@ class VpsCalculatorSheetTest {
         }
         val price = composeRule.onNodeWithText("每周期续费价格")
         price.performScrollTo().performTextInput("365")
-        val asking = composeRule.onNodeWithText("对方出售价（选填）")
+        val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
         asking.performScrollTo().performTextInput("100")
         asking.assertIsFocused()
         // No performScrollTo: this action is outside the form's scroll container.
@@ -328,6 +344,111 @@ class VpsCalculatorSheetTest {
         }
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `fees reuse the quote preserve original value and never copy a stale invalid settlement`() {
+        showSheet()
+        composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
+        composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
+        val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
+        asking.performScrollTo().performTextInput("840")
+        val push = composeRule.onNodeWithText("Push 费用")
+        push.performScrollTo().performTextReplacement("10")
+        composeRule.onNodeWithText("买家总支出：910.00 CNY").assertExists()
+        composeRule.onNodeWithText("卖家净实收：840.00 CNY").assertExists()
+        composeRule.onNode(isToggleable() and hasAnySibling(hasText("中介费"))).performScrollTo().performClick()
+        composeRule.onNodeWithText("中介费数值（%）").assertTextContains("5")
+        composeRule.onNodeWithText("买家总支出：952.00 CNY").assertExists()
+        composeRule.onAllNodesWithText("AA 分摊")[1].performScrollTo().performClick()
+        composeRule.onNodeWithText("买家总支出：931.00 CNY").assertExists()
+        composeRule.onNodeWithText("卖家净实收：819.00 CNY").assertExists()
+        composeRule.onAllNodesWithText("AA 分摊")[0].performScrollTo().performClick()
+        composeRule.onNodeWithText("买家总支出：896.00 CNY").assertExists()
+        composeRule.onNodeWithText("结果及出售价币种 CNY").performScrollTo().performClick()
+        composeRule.onNodeWithText("买家总支出：866.00 CNY").assertExists()
+        composeRule.onNodeWithText("固定金额").performScrollTo().performClick()
+        composeRule.onNodeWithText("买家总支出：847.50 CNY").assertExists()
+        composeRule.onNodeWithText("卖家净实收：832.50 CNY").assertExists()
+        composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()
+        push.performScrollTo().performTextReplacement("x")
+        composeRule.onNodeWithText("买家总支出：847.50 CNY").assertDoesNotExist()
+        composeRule.onNodeWithText("复制计算结果").assertIsNotEnabled()
+        asking.performScrollTo().performTextReplacement("")
+        composeRule.onNodeWithText("填写交易价后计算费用；原始残值不含费用。").assertExists()
+        composeRule.onNodeWithText("买家总支出：0.00 CNY").assertDoesNotExist()
+    }
+
+    @Test
+    fun `live thread stays scrollable and composed while dock minimizes and restores all entered fees`() {
+        val repository = testRepository()
+        val clock = testClock()
+        var minimized by mutableStateOf(false)
+        var visible by mutableStateOf(true)
+        var compositions = 0
+        var disposals = 0
+        var openedAuthor: Long? = null
+        val comments = (1..30).map { number ->
+            PostContent(
+                commentId = number.toLong(), floor = "#$number", authorName = "member$number",
+                authorUid = number.toLong(), avatarUrl = null, isOriginalPoster = false,
+                badges = emptyList(), createdAtText = null, createdAtTitle = null, categoryTitle = null,
+                nodes = listOf(RichNode.Paragraph(listOf(InlineNode.Text("live comment $number")))),
+            )
+        }
+        composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            PlazaTheme {
+                ThreadCalculatorLayout(
+                    visible = visible,
+                    minimized = minimized,
+                    postContent = {
+                        DisposableEffect(Unit) {
+                            compositions++
+                            onDispose { disposals++ }
+                        }
+                        PostDetailScreen(
+                            state = PostDetailUiState(postId = 42, comments = comments, commentPages = List(30) { 1 }),
+                            postUrl = "https://www.nodeseek.com/post-42-1",
+                            onBack = {}, onOpenBrowser = {}, onImageClick = {}, onRetry = {}, onLoadMore = {}, onVerify = {},
+                            onAuthorClick = { openedAuthor = it },
+                        )
+                    },
+                    calculatorContent = {
+                        holder.SaveableStateProvider("vps-calculator") {
+                            VpsCalculatorSheet(
+                                repository,
+                                onDismiss = { visible = false },
+                                clock = clock,
+                                minimized = minimized,
+                                onMinimize = { minimized = true },
+                                onExpand = { minimized = false },
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
+        composeRule.onNodeWithText("Push 费用").performScrollTo().performTextReplacement("12.5")
+        // Real PostDetailScreen lazy content, not a fake background behind a modal scrim.
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("live comment 20"))
+        composeRule.onNodeWithText("live comment 20").assertIsDisplayed()
+        composeRule.onNodeWithText("member20").performClick()
+        composeRule.runOnIdle { assertEquals(20L, openedAuthor) }
+        composeRule.onNodeWithText("收起").performClick()
+        composeRule.onNodeWithText("每周期续费价格").assertDoesNotExist()
+        composeRule.onNodeWithText("展开").performClick()
+        composeRule.onNodeWithText("每周期续费价格").assertTextContains("365")
+        composeRule.onNodeWithText("Push 费用").assertTextContains("12.5")
+        composeRule.onNodeWithText("live comment 20").assertIsDisplayed()
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.runOnIdle { visible = true }
+        composeRule.onNodeWithText("Push 费用").assertTextContains("12.5")
+        composeRule.runOnIdle {
+            assertEquals(1, compositions)
+            assertEquals(0, disposals)
         }
     }
 }

@@ -9,7 +9,7 @@
     <string name="vps_expiry">Expiry date (YYYY-MM-DD)</string>
     <string name="vps_pick_date">Choose expiry date</string>
     <string name="vps_today">Calculation date: %1$s (local date)</string>
-    <string name="vps_selling_price">Seller’s asking price (optional)</string>
+    <string name="vps_selling_price">Trade price (excluding fees, optional)</string>
     <string name="vps_auto_rate">Get reference rate automatically</string>
     <string name="vps_rate">Rate: 1 %1$s = ? %2$s</string>
     <string name="vps_loading">Fetching reference rate…</string>
@@ -22,7 +22,7 @@
     <string name="vps_rate_failed">Could not fetch a rate. Retry, or turn off automatic rates and enter one manually.</string>
     <string name="vps_input_hint">Enter a valid renewal price, cycle, expiry and rate to calculate. The asking price must use the result currency.</string>
     <string name="vps_result">%1$d days remaining · Remaining value %2$s %3$s</string>
-    <string name="vps_premium">Premium / discount: %1$s %2$s (%3$s)</string>
+    <string name="vps_premium">Premium / discount (trade price minus value, before fees): %1$s %2$s (%3$s)</string>
     <string name="vps_no_percent">No percentage when remaining value is zero</string>
     <string name="vps_capped">Expiry exceeds one billing cycle; value is capped at one cycle. For multiple prepaid cycles, adjust the days and total price.</string>
     <string name="vps_copy">Copy calculation</string>
@@ -32,4 +32,27 @@
     <string name="vps_same_currency">Same currency: rate is 1; no network request is needed.</string>
     <string name="vps_formula">Estimate: renewal price × rate × remaining days ÷ cycle days. Fees, migration costs and provider refund policies are excluded.</string>
     <string name="vps_hide_keyboard">Hide keyboard</string>
+    <string name="vps_panel_title">Calculator</string>
+    <string name="vps_minimize">Minimize</string>
+    <string name="vps_expand">Expand</string>
+    <string name="vps_close">Close</string>
+    <string name="vps_push_fee">Push fee</string>
+    <string name="vps_push_currency">Push fee currency</string>
+    <string name="vps_push_payer">Push fee payer</string>
+    <string name="vps_broker_enabled">Broker fee</string>
+    <string name="vps_broker_percent">Percentage of trade price</string>
+    <string name="vps_broker_fixed">Fixed amount</string>
+    <string name="vps_broker_value">Broker fee value (%1$s)</string>
+    <string name="vps_broker_payer">Broker fee payer</string>
+    <string name="vps_payer_buyer">Buyer pays</string>
+    <string name="vps_payer_seller">Seller pays</string>
+    <string name="vps_payer_split">Split equally</string>
+    <string name="vps_buyer_total">Buyer total: %1$s %2$s</string>
+    <string name="vps_seller_net">Seller net: %1$s %2$s</string>
+    <string name="vps_fee_detail">%1$s: %2$s %5$s (buyer %3$s; seller %4$s)</string>
+    <string name="vps_broker_basis">Broker percentage basis: trade price %1$s %2$s, excluding Push and other fees. Split rounding remainder goes to the buyer.</string>
+    <string name="vps_fee_missing_price">Enter a trade price to calculate fees; remaining value excludes fees.</string>
+    <string name="vps_fee_invalid">Cannot settle fees: check the trade price, fees and available rate. Amounts must be valid non-negative numbers.</string>
+    <string name="vps_seller_negative">Warning: seller net is negative; fees exceed the trade price.</string>
+    <string name="vps_broker_off">Broker fee disabled</string>
 </resources>
