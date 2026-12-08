@@ -91,9 +91,14 @@ class VpsCalculatorSheetTest {
 
     @Test
     fun `actual sheet calculates in target currency without sending prices or post content`() {
+        var failRefresh = false
         val http = object : HttpTransport {
             override suspend fun execute(request: HttpRequest, onUploadProgress: UploadProgress?): HttpResponse {
-                synchronized(requests) { requests += request }
+                val unavailable = synchronized(requests) {
+                    requests += request
+                    failRefresh
+                }
+                if (unavailable) return HttpResponse(503, request.url, emptyMap(), "")
                 val base = if (request.url.contains("/eur/")) "EUR" else "USD"
                 val rate = if (base == "EUR") 8.0 else 7.0
                 return HttpResponse(200, request.url, emptyMap(), """{"base":"$base","quote":"CNY","date":"2026-12-04","rate":$rate}""")
@@ -109,7 +114,7 @@ class VpsCalculatorSheetTest {
             PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}, clock = clock) }
         }
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            referenceQuoteVisible("USD", "7.000000")
         }
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
@@ -130,20 +135,32 @@ class VpsCalculatorSheetTest {
         composeRule.waitUntil(10_000) {
             // Always synchronize the Robolectric main queue before checking the IO request count.
             // Short-circuiting on that count starves the ViewModel's queued Main continuation.
-            val rateVisible = composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            val rateVisible = referenceQuoteVisible("USD", "7.000000")
             synchronized(requests) { requests.size == 2 } && rateVisible
         }
         composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
         composeRule.onNodeWithText("EUR（欧元）").performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("8.000000").fetchSemanticsNodes().isNotEmpty()
+            referenceQuoteVisible("EUR", "8.000000")
         }
         composeRule.onNodeWithText("EUR（欧元）").performScrollTo().performClick()
         composeRule.onNodeWithText("USD（美元）").performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            referenceQuoteVisible("USD", "7.000000")
         }
-        composeRule.runOnIdle { assertEquals(3, synchronized(requests) { requests.size }) }
+        assertTrue(referenceQuoteVisible("USD", "7.000000", " · 缓存"))
+        composeRule.runOnIdle {
+            synchronized(requests) {
+                assertEquals(3, requests.size)
+                failRefresh = true
+            }
+        }
+        composeRule.onNodeWithText("刷新汇率").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        composeRule.waitUntil(10_000) {
+            val fallbackVisible = referenceQuoteVisible("USD", "7.000000", " · 旧缓存，刷新失败")
+            synchronized(requests) { requests.size == 4 } && fallbackVisible
+        }
+        composeRule.onNodeWithContentDescription("机器残值：700.00 CNY").assertExists()
     }
 
     @Test
@@ -211,7 +228,7 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         asking.performTextReplacement("")
         composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
-        val manualRate = composeRule.onNodeWithText("汇率：1 USD = ? CNY")
+        val manualRate = composeRule.onNodeWithText("手填汇率：1 USD = ? CNY")
         manualRate.performScrollTo().performTextInput(".")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         manualRate.performTextReplacement("7")
@@ -249,31 +266,31 @@ class VpsCalculatorSheetTest {
         }
         composeRule.onNodeWithText("确定").performClick()
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
-        composeRule.onNodeWithText("90").performScrollTo().performClick()
+        composeRule.onNodeWithText("季付 · 90 天").performScrollTo().performClick()
         composeRule.onNodeWithText("付款周期（天，可修改）").assertTextContains("90")
         composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextInput("840")
         composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
-        composeRule.onNodeWithText("汇率：1 USD = ? CNY").performScrollTo().performTextInput("7.25")
+        composeRule.onNodeWithText("手填汇率：1 USD = ? CNY").performScrollTo().performTextInput("7.25")
         composeRule.runOnIdle { visible = false }
         composeRule.runOnIdle { visible = true }
         composeRule.onNodeWithText("每周期续费价格").assertTextContains("365")
         composeRule.onNodeWithText("付款周期（天，可修改）").assertTextContains("90")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").assertTextContains("2027-03-18")
         composeRule.onNodeWithText("交易价（不含费用，选填）").assertTextContains("840")
-        composeRule.onNodeWithText("汇率：1 USD = ? CNY").assertTextContains("7.25")
+        composeRule.onNodeWithText("手填汇率：1 USD = ? CNY").assertTextContains("7.25")
         composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
         composeRule.onNodeWithText("EUR（欧元）").performClick()
-        composeRule.onNodeWithText("汇率：1 EUR = ? CNY").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
-        composeRule.onNodeWithText("汇率：1 EUR = ? CNY").performScrollTo().performTextInput("8.1")
+        composeRule.onNodeWithText("手填汇率：1 EUR = ? CNY").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        composeRule.onNodeWithText("手填汇率：1 EUR = ? CNY").performScrollTo().performTextInput("8.1")
         composeRule.onNodeWithText("CNY（人民币）").performScrollTo().performClick()
         composeRule.onNodeWithText("TWD（新台币）").performClick()
-        composeRule.onNodeWithText("汇率：1 EUR = ? TWD").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        composeRule.onNodeWithText("手填汇率：1 EUR = ? TWD").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         // Returning to an old pair must not resurrect its previous manual quote.
         composeRule.onNodeWithText("EUR（欧元）").performScrollTo().performClick()
         composeRule.onNodeWithText("USD（美元）").performClick()
         composeRule.onNodeWithText("TWD（新台币）").performScrollTo().performClick()
         composeRule.onNodeWithText("CNY（人民币）").performClick()
-        composeRule.onNodeWithText("汇率：1 USD = ? CNY").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        composeRule.onNodeWithText("手填汇率：1 USD = ? CNY").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
     }
 
     @Test
@@ -360,6 +377,16 @@ class VpsCalculatorSheetTest {
         )
     }
 
+    private fun referenceQuoteVisible(base: String, rate: String, status: String = ""): Boolean =
+        composeRule.onAllNodesWithText("参考汇率：1 $base = $rate CNY · 报价日期 2026-12-04$status", substring = status.isEmpty()).fetchSemanticsNodes().isNotEmpty()
+
+    private fun copyResult(): String {
+        composeRule.onNodeWithText("复制计算结果").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+    }
+
     private fun showSheet() {
         val repository = testRepository()
         val clock = testClock()
@@ -367,7 +394,7 @@ class VpsCalculatorSheetTest {
             PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}, clock = clock) }
         }
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            referenceQuoteVisible("USD", "7.000000")
         }
     }
 
@@ -479,6 +506,71 @@ class VpsCalculatorSheetTest {
     }
 
     @Test
+    fun `billing presets update estimates across restore but never overwrite a manual or partial expiry`() {
+        val clock = AppClock { java.time.LocalDate.of(2026, 12, 8).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        val repository = testRepository()
+        var visible by mutableStateOf(true)
+        composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            PlazaTheme {
+                if (visible) {
+                    holder.SaveableStateProvider("vps-cycle-estimate") {
+                        VpsCalculatorSheet(repository, onDismiss = { visible = false }, clock = clock)
+                    }
+                }
+            }
+        }
+        val date = composeRule.onNodeWithText("到期日期（YYYY-MM-DD）")
+        val threeYears = composeRule.onNodeWithText("三年 · 1095 天")
+        val oneYear = composeRule.onNodeWithText("年付 · 365 天")
+        val twoYears = composeRule.onNodeWithText("两年 · 730 天")
+        val fill = composeRule.onNodeWithText("按周期填入")
+        date.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("60")
+        composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextInput("450")
+        composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
+        composeRule.onNodeWithText("手填汇率：1 USD = ? CNY").performScrollTo().performTextInput("6.659300")
+        threeYears.performScrollTo().performClick()
+        date.assertTextContains("2029-12-07")
+        composeRule.onNodeWithContentDescription("机器残值：399.56 CNY").assertExists()
+        composeRule.onNodeWithContentDescription("到期日期：2029-12-07（估算）").assertExists()
+        assertTrue(copyResult().contains("| 到期日期 | 2029-12-07（估算） |"))
+        composeRule.runOnIdle { visible = false }
+        composeRule.runOnIdle { visible = true }
+        composeRule.onNodeWithContentDescription("到期日期：2029-12-07（估算）").assertExists()
+        oneYear.performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("到期日期：2027-12-08（估算）").assertExists()
+        threeYears.performScrollTo().performClick()
+        date.performScrollTo().performTextReplacement("2029-")
+        twoYears.performScrollTo().performClick()
+        date.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2029-")))
+        composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
+        date.performScrollTo().performTextReplacement("2029-12-07")
+        oneYear.performScrollTo().performClick()
+        // Typing the previous estimate by hand must not re-enable automatic replacement.
+        composeRule.onNodeWithContentDescription("到期日期：2029-12-07").assertExists()
+        date.performScrollTo().performTextReplacement("2029-10-26")
+        threeYears.performScrollTo().performClick()
+        date.assertTextContains("2029-10-26")
+        composeRule.onNodeWithContentDescription("到期日期：2029-10-26").assertExists()
+        composeRule.onNodeWithContentDescription("机器残值：384.23 CNY").assertExists()
+        val manualResult = copyResult()
+        assertTrue(manualResult.contains("| 到期日期 | 2029-10-26 |"))
+        assertTrue(manualResult.contains("| 比残值高 | 65.77 CNY（17.12%） |"))
+        assertFalse(manualResult.contains("2029-10-26（估算）"))
+        val period = composeRule.onNodeWithText("付款周期（天，可修改）")
+        period.performScrollTo().performTextReplacement("0")
+        fill.assertIsNotEnabled()
+        period.performScrollTo().performTextReplacement("1094")
+        date.assertTextContains("2029-10-26")
+        fill.performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("到期日期：2029-12-06（估算）").assertExists()
+        date.performScrollTo().performTextReplacement("")
+        threeYears.performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("到期日期：2029-12-07（估算）").assertExists()
+    }
+
+    @Test
     fun `copied estimate identifies renewal units and reflects live fee and currency edits`() {
         val clock = AppClock { java.time.LocalDate.of(2026, 12, 8).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
         val repository = testRepository()
@@ -486,7 +578,7 @@ class VpsCalculatorSheetTest {
             PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}, clock = clock) }
         }
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            referenceQuoteVisible("USD", "7.000000")
         }
         composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
         // The target-currency button is also CNY; the open dropdown is the second root.
@@ -496,12 +588,6 @@ class VpsCalculatorSheetTest {
         val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
         asking.performScrollTo().performTextInput("320")
         composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
-        fun copyResult(): String {
-            composeRule.onNodeWithText("复制计算结果").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            return context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
-        }
         var text = copyResult()
         assertTrue(text.contains("299.00 CNY／365"))
         assertTrue(text.contains("2026-12-08"))
@@ -509,8 +595,7 @@ class VpsCalculatorSheetTest {
         assertTrue(text.contains("162"))
         assertTrue(text.contains("132.71 CNY"))
         assertTrue(text.contains("320.00 CNY"))
-        assertTrue(text.contains("+187.29 CNY"))
-        assertTrue(text.contains("+141.13%"))
+        assertTrue(text.contains("| 比残值高 | 187.29 CNY（141.13%） |"))
         assertTrue(text.contains("| 买家总支出 | 336.00 CNY |"))
         assertTrue(text.contains("| 卖家净实收 | 320.00 CNY |"))
         assertTrue(text.contains("| 中介费 | 16.00 CNY（买家承担） · 5% |"))
@@ -518,36 +603,50 @@ class VpsCalculatorSheetTest {
         assertFalse(text.contains("采用汇率"))
         composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
         text = copyResult()
-        assertTrue(text.contains("无额外费用"))
+        assertFalse(text.contains("无额外费用"))
+        assertFalse(text.contains("| 额外费用 |"))
+        assertFalse(text.contains("| 中介费 |"))
+        assertFalse(text.contains("时间比例估算，非商家退款价。"))
         assertTrue(text.contains("| 买家总支出 | 320.00 CNY |"))
         assertFalse(text.contains("16.00 CNY"))
         asking.performScrollTo().performTextReplacement("")
         text = copyResult()
         assertFalse(text.contains("| 买家总支出 |"))
-        assertFalse(text.contains("| 溢价（未计费） |"))
+        assertFalse(text.contains("| 比残值高 |"))
+        assertFalse(text.contains("| 比残值低 |"))
         composeRule.onAllNodesWithText("CNY（人民币）")[0].performScrollTo().performClick()
         composeRule.onNodeWithText("USD（美元）").performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+            referenceQuoteVisible("USD", "7.000000")
         }
         text = copyResult()
         assertTrue(text.contains("299.00 USD／365"))
-        assertTrue(text.contains("1 USD = 7.000000 CNY"))
+        assertTrue(text.contains("| 参考汇率 | 1 USD = 7.000000 CNY |"))
         assertTrue(text.contains("928.95 CNY"))
-        assertTrue(text.contains("Frankfurter"))
+        assertFalse(text.contains("Frankfurter"))
+        assertFalse(text.contains("2026-12-04"))
         assertFalse(text.contains("132.71 CNY"))
+        val details = composeRule.onNodeWithText("计算说明与汇率详情")
+        val source = composeRule.onNodeWithText("来源：Frankfurter · 汇率日期：2026-12-04")
+        source.assertDoesNotExist()
+        details.performScrollTo().performClick()
+        source.assertExists()
+        assertEquals(text, copyResult())
+        details.performScrollTo().performClick()
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextReplacement("19.90")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextReplacement("2027-08-20")
         asking.performScrollTo().performTextReplacement("120")
         composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
-        composeRule.onNodeWithText("汇率：1 USD = ? CNY").performScrollTo().performTextInput("6.6594")
+        composeRule.onNodeWithText("手填汇率：1 USD = ? CNY").performScrollTo().performTextInput("6.6594")
         text = copyResult()
         assertTrue(text.contains("| 项目 | 数值 |"))
         assertTrue(text.contains("| 机器残值 | 92.58 CNY |"))
-        assertTrue(text.contains("| 溢价（未计费） | +27.42 CNY（+29.61%） |"))
+        assertTrue(text.contains("| 比残值高 | 27.42 CNY（29.61%） |"))
         assertTrue(text.contains("| 剩余天数 | 255 天／365 天（69.9%） |"))
         assertTrue(text.contains("| 买家日均成本 | 0.471 CNY／天 |"))
-        assertTrue(text.contains("1 USD = 6.659400 CNY · 手填"))
+        assertTrue(text.contains("| 参考汇率 | 1 USD = 6.659400 CNY |"))
+        assertFalse(text.contains("· 手填"))
+        assertFalse(text.contains("时间比例估算，非商家退款价。"))
         assertFalse(text.contains("周末"))
         assertFalse(text.contains("实际结算已包含"))
         assertFalse(text.contains("续费与期限"))
@@ -605,7 +704,7 @@ class VpsCalculatorSheetTest {
         composeRule.runOnIdle {
             val text = snapshot.text
             assertTrue(snapshot.canCopy)
-            assertTrue(text.contains("| 折价（未计费） | -20.00 CNY（-20.00%） |"))
+            assertTrue(text.contains("| 比残值低 | 20.00 CNY（20.00%） |"))
             assertTrue(text.contains("AA：买家 0.02／卖家 0.01 CNY"))
             assertTrue(text.contains("0.015000 USD → 0.03 CNY"))
             assertTrue(text.contains("| 买家总支出 | 80.02 CNY |"))

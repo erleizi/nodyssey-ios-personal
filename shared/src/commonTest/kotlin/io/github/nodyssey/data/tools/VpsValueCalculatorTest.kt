@@ -45,6 +45,25 @@ class VpsValueCalculatorTest {
     }
 
     @Test
+    fun fixedThreeYearPresetUses1095DaysAcrossLeapYearAndDoesNotChangeProration() {
+        val tradeDate = LocalDate(2026, 12, 8)
+        val estimate = assertNotNull(VpsValueCalculator.estimateExpiry(tradeDate, 1095))
+        assertEquals(LocalDate(2029, 12, 7), estimate)
+        val full = assertNotNull(VpsValueCalculator.calculate(60.0, 1095, tradeDate, estimate, 6.659300, 450.0))
+        val actual = assertNotNull(VpsValueCalculator.calculate(60.0, 1095, tradeDate, LocalDate(2029, 10, 26), 6.659300, 450.0))
+        assertEquals(1095, full.daysRemaining)
+        assertEquals("399.56", VpsValueCalculator.decimal(full.remainingValue))
+        assertEquals(1053, actual.daysRemaining)
+        assertEquals("384.23", VpsValueCalculator.decimal(actual.remainingValue))
+        assertEquals("65.77", VpsValueCalculator.decimal(actual.premium!!))
+        assertEquals("17.12", VpsValueCalculator.decimal(actual.premiumPercent!!))
+        assertEquals(LocalDate(2028, 2, 29), VpsValueCalculator.estimateExpiry(LocalDate(2028, 2, 28), 1))
+        assertNull(VpsValueCalculator.estimateExpiry(tradeDate, 0))
+        assertNull(VpsValueCalculator.estimateExpiry(tradeDate, -1))
+        assertNull(VpsValueCalculator.estimateExpiry(tradeDate, 36501))
+    }
+
+    @Test
     fun malformedMoneyOrAnUnusableRateCannotProduceAValidLookingResult() {
         listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach {
             assertNull(VpsValueCalculator.calculate(it, 365, today, LocalDate(2027, 1, 1), 1.0))

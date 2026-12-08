@@ -5,13 +5,23 @@
     <string name="vps_source_currency">Renewal currency</string>
     <string name="vps_target_currency">Result and selling-price currency</string>
     <string name="vps_cycle_days">Billing cycle (days, editable)</string>
-    <string name="vps_cycle_note">Presets use fixed 30/90/180/365 days. Edit the days for leap years or a different invoice period.</string>
+    <string name="vps_cycle_note">Presets use fixed days. Edit the days if your billing cycle differs.</string>
+    <string name="vps_cycle_preset_month">Monthly · %1$s days</string>
+    <string name="vps_cycle_preset_quarter">Quarterly · %1$s days</string>
+    <string name="vps_cycle_preset_half_year">Half year · %1$s days</string>
+    <string name="vps_cycle_preset_year">Annual · %1$s days</string>
+    <string name="vps_cycle_preset_two_years">2 years · %1$s days</string>
+    <string name="vps_cycle_preset_three_years">3 years · %1$s days</string>
     <string name="vps_expiry">Expiry date (YYYY-MM-DD)</string>
     <string name="vps_pick_date">Choose expiry date</string>
+    <string name="vps_expiry_estimated_hint">Estimated date. Use the actual expiry from your provider.</string>
+    <string name="vps_expiry_estimated_value">%1$s (estimated)</string>
+    <string name="vps_expiry_fill">Fill from cycle</string>
     <string name="vps_today">Calculation date: %1$s (local date)</string>
     <string name="vps_selling_price">Trade price (excluding fees, optional)</string>
     <string name="vps_auto_rate">Get reference rate automatically</string>
-    <string name="vps_rate">Rate: 1 %1$s = ? %2$s</string>
+    <string name="vps_rate">Manual rate: 1 %1$s = ? %2$s</string>
+    <string name="vps_reference_quote">Reference rate: 1 %1$s = %2$s %3$s · Quote date %4$s</string>
     <string name="vps_loading">Fetching reference rate…</string>
     <string name="vps_refresh">Refresh rate</string>
     <string name="vps_manual_rate">Manual rate (re-enter after changing currencies)</string>
@@ -99,17 +109,15 @@
     <string name="vps_compact_cycle">%1$s days</string>
     <string name="vps_compact_residual">Remaining value</string>
     <string name="vps_compact_price">Trade price</string>
-    <string name="vps_compact_premium">Premium (before fees)</string>
-    <string name="vps_compact_discount">Discount (before fees)</string>
+    <string name="vps_compact_premium">Above remaining value</string>
+    <string name="vps_compact_discount">Below remaining value</string>
     <string name="vps_compact_par">At par</string>
     <string name="vps_compact_buyer">Buyer total</string>
     <string name="vps_compact_seller">Seller net</string>
     <string name="vps_compact_daily">Buyer cost per day</string>
     <string name="vps_compact_per_day">%1$s %2$s / day</string>
-    <string name="vps_compact_fees">Extra fees</string>
     <string name="vps_compact_rate">Reference rate</string>
     <string name="vps_compact_details">Calculation and rate details</string>
-    <string name="vps_compact_note">Time-proportional estimate, not a provider refund.</string>
     <string name="vps_compact_split">Split: buyer %1$s / seller %2$s %3$s</string>
     <string name="vps_compact_manual">Manual</string>
     <string name="vps_compact_cached">Cached</string>

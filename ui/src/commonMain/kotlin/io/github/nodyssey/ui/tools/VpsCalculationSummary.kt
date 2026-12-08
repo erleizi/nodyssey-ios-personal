@@ -14,9 +14,7 @@ import io.github.nodyssey.ui.resources.vps_compact_daily
 import io.github.nodyssey.ui.resources.vps_compact_days
 import io.github.nodyssey.ui.resources.vps_compact_discount
 import io.github.nodyssey.ui.resources.vps_compact_expiry
-import io.github.nodyssey.ui.resources.vps_compact_fees
 import io.github.nodyssey.ui.resources.vps_compact_item
-import io.github.nodyssey.ui.resources.vps_compact_note
 import io.github.nodyssey.ui.resources.vps_compact_par
 import io.github.nodyssey.ui.resources.vps_compact_per_day
 import io.github.nodyssey.ui.resources.vps_compact_premium
@@ -62,6 +60,7 @@ import io.github.nodyssey.ui.resources.vps_summary_term
 import io.github.nodyssey.ui.resources.vps_summary_today
 import io.github.nodyssey.ui.resources.vps_summary_value
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
 internal data class VpsSummarySection(val heading: String, val lines: List<String>)
 
@@ -75,7 +74,6 @@ internal data class VpsCalculationSummary(
     val itemHeading: String,
     val valueHeading: String,
     val warnings: List<String>,
-    val briefNote: String,
     val sections: List<VpsSummarySection>,
     val notes: List<String>,
     val canCopy: Boolean,
@@ -85,10 +83,9 @@ internal data class VpsCalculationSummary(
         get() = buildString {
             append(title).append("\n\n")
             append("| ").append(cell(itemHeading)).append(" | ").append(cell(valueHeading)).append(" |\n")
-            append("| --- | --- |\n")
-            rows.forEach { append("| ").append(cell(it.label)).append(" | ").append(cell(it.value)).append(" |\n") }
-            warnings.forEach { append("\n").append(it).append("\n") }
-            append("\n").append(briefNote)
+            append("| --- | --- |")
+            rows.forEach { append("\n| ").append(cell(it.label)).append(" | ").append(cell(it.value)).append(" |") }
+            warnings.forEach { append("\n\n").append(it) }
         }
 
     val detailsText: String
@@ -119,7 +116,6 @@ internal fun vpsCalculationSummary(
     brokerMode: VpsTradeSettlement.BrokerFeeMode,
     brokerValue: String,
     brokerPayer: VpsTradeSettlement.FeePayer,
-    rateSource: String = "",
 ): VpsCalculationSummary {
     fun money(amount: Double) = VpsValueCalculator.decimal(amount)
     fun signed(amount: Double): String = (if (amount > 0.0) "+" else "") + money(amount)
@@ -210,8 +206,8 @@ internal fun vpsCalculationSummary(
                     Res.string.vps_compact_par
                 },
             )
-            val percent = value.premiumPercent?.let { signed(it) + "%" } ?: stringResource(Res.string.vps_no_percent)
-            row(label, "${signed(premium)} $target（$percent）", true)
+            val percent = value.premiumPercent?.let { money(abs(it)) + "%" } ?: stringResource(Res.string.vps_no_percent)
+            row(label, "${money(abs(premium))} $target（$percent）", true)
         }
     }
     if (settlement != null) {
@@ -224,14 +220,13 @@ internal fun vpsCalculationSummary(
             val rule = if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "$brokerValue%" else stringResource(Res.string.vps_broker_fixed)
             row(stringResource(Res.string.vps_broker_enabled), compactFeeValue(settlement.brokerFee, settlement.buyerBrokerFee, settlement.sellerBrokerFee, brokerPayer, target) + " · " + rule)
         }
-        if (settlement.pushFee == 0.0 && settlement.brokerFee == 0.0) row(stringResource(Res.string.vps_compact_fees), stringResource(Res.string.vps_summary_no_fees))
         row(stringResource(Res.string.vps_compact_buyer), "${money(settlement.buyerTotal)} $target", true)
         row(stringResource(Res.string.vps_compact_seller), "${money(settlement.sellerNet)} $target", true)
         if (value.daysRemaining > 0) {
             row(stringResource(Res.string.vps_compact_daily), stringResource(Res.string.vps_compact_per_day, VpsValueCalculator.decimal(settlement.buyerTotal / value.daysRemaining, 3), target))
         }
     }
-    if (base != target) row(stringResource(Res.string.vps_compact_rate), "1 $base = ${VpsValueCalculator.decimal(rate, 6)} $target" + rateSource.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+    if (base != target) row(stringResource(Res.string.vps_compact_rate), "1 $base = ${VpsValueCalculator.decimal(rate, 6)} $target")
     val warnings = listOfNotNull(
         if (value.daysRemaining > value.countedDays) stringResource(Res.string.vps_capped) else null,
         if (settlement?.sellerNetNegative == true) stringResource(Res.string.vps_seller_negative) else null,
@@ -243,7 +238,6 @@ internal fun vpsCalculationSummary(
         stringResource(Res.string.vps_compact_item),
         stringResource(Res.string.vps_compact_value),
         warnings,
-        stringResource(Res.string.vps_compact_note),
         sections,
         listOfNotNull(
             stringResource(Res.string.vps_summary_note),

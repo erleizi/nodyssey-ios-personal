@@ -3,6 +3,7 @@ package io.github.nodyssey.ui.tools
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -40,6 +41,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -66,7 +69,6 @@ import io.github.nodyssey.ui.resources.vps_cancel
 import io.github.nodyssey.ui.resources.vps_close
 import io.github.nodyssey.ui.resources.vps_compact_cached
 import io.github.nodyssey.ui.resources.vps_compact_details
-import io.github.nodyssey.ui.resources.vps_compact_manual
 import io.github.nodyssey.ui.resources.vps_compact_stale
 import io.github.nodyssey.ui.resources.vps_copy
 import io.github.nodyssey.ui.resources.vps_currency_aud
@@ -81,9 +83,18 @@ import io.github.nodyssey.ui.resources.vps_currency_twd
 import io.github.nodyssey.ui.resources.vps_currency_usd
 import io.github.nodyssey.ui.resources.vps_cycle_days
 import io.github.nodyssey.ui.resources.vps_cycle_note
+import io.github.nodyssey.ui.resources.vps_cycle_preset_half_year
+import io.github.nodyssey.ui.resources.vps_cycle_preset_month
+import io.github.nodyssey.ui.resources.vps_cycle_preset_quarter
+import io.github.nodyssey.ui.resources.vps_cycle_preset_three_years
+import io.github.nodyssey.ui.resources.vps_cycle_preset_two_years
+import io.github.nodyssey.ui.resources.vps_cycle_preset_year
 import io.github.nodyssey.ui.resources.vps_done
 import io.github.nodyssey.ui.resources.vps_expand
 import io.github.nodyssey.ui.resources.vps_expiry
+import io.github.nodyssey.ui.resources.vps_expiry_estimated_hint
+import io.github.nodyssey.ui.resources.vps_expiry_estimated_value
+import io.github.nodyssey.ui.resources.vps_expiry_fill
 import io.github.nodyssey.ui.resources.vps_hide_keyboard
 import io.github.nodyssey.ui.resources.vps_input_hint
 import io.github.nodyssey.ui.resources.vps_loading
@@ -102,8 +113,8 @@ import io.github.nodyssey.ui.resources.vps_rate
 import io.github.nodyssey.ui.resources.vps_rate_cached
 import io.github.nodyssey.ui.resources.vps_rate_failed
 import io.github.nodyssey.ui.resources.vps_rate_failed_cached
-import io.github.nodyssey.ui.resources.vps_rate_reference
 import io.github.nodyssey.ui.resources.vps_rate_source
+import io.github.nodyssey.ui.resources.vps_reference_quote
 import io.github.nodyssey.ui.resources.vps_refresh
 import io.github.nodyssey.ui.resources.vps_renewal_price
 import io.github.nodyssey.ui.resources.vps_same_currency
@@ -118,6 +129,15 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
+
+private val vpsCyclePresets = listOf(
+    30 to Res.string.vps_cycle_preset_month,
+    90 to Res.string.vps_cycle_preset_quarter,
+    180 to Res.string.vps_cycle_preset_half_year,
+    365 to Res.string.vps_cycle_preset_year,
+    730 to Res.string.vps_cycle_preset_two_years,
+    1095 to Res.string.vps_cycle_preset_three_years,
+)
 
 /** Non-modal content docked below the live thread; created only after an explicit open. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -136,6 +156,7 @@ fun VpsCalculatorSheet(
     val priceState = rememberTextFieldState()
     val periodState = rememberTextFieldState("365")
     val expiryState = rememberTextFieldState()
+    var lastEstimatedExpiry by rememberSaveable { mutableStateOf<String?>(null) }
     val askingState = rememberTextFieldState()
     var base by rememberSaveable { mutableStateOf("USD") }
     var target by rememberSaveable { mutableStateOf("CNY") }
@@ -151,16 +172,31 @@ fun VpsCalculatorSheet(
     val price = priceState.text.toString()
     val period = periodState.text.toString()
     val expiryText = expiryState.text.toString()
+    val expiryIsEstimated = expiryText == lastEstimatedExpiry
+    // Observe edits without rewriting the date buffer, selection or IME composition. A partially
+    // typed date is already manual; never replace it on an unrelated cycle click.
+    LaunchedEffect(expiryState) {
+        snapshotFlow { expiryState.text.toString() }.collect { text ->
+            if (text != lastEstimatedExpiry && text == expiryState.text.toString()) lastEstimatedExpiry = null
+        }
+    }
     val asking = askingState.text.toString()
     val manualRate = manualRateState.text.toString()
     val rateViewModel: VpsCalculatorViewModel = viewModel(factory = VpsCalculatorViewModel.factory(repository))
     DisposableEffect(rateViewModel) { onDispose { rateViewModel.cancelRequest() } }
     val rateState by rateViewModel.rate.collectAsStateWithLifecycle()
     val fx = rateState.takeIf { it.base == base && it.target == target }?.result
+    val quote = fx?.quote
     val loading = rateState.base == base && rateState.target == target && rateState.loading
     var showSummaryDetails by rememberSaveable { mutableStateOf(false) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
     val today = Instant.fromEpochMilliseconds(clock.nowMillis()).toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val periodEstimate = period.toIntOrNull()?.let { VpsValueCalculator.estimateExpiry(today, it) }
+    fun fillEstimatedExpiry(date: LocalDate) {
+        val text = date.toString()
+        expiryState.setTextAndPlaceCursorAtEnd(text)
+        lastEstimatedExpiry = text
+    }
     val sameCurrency = base == target
     LaunchedEffect(base, target, automatic) {
         rateViewModel.load(base, target, enabled = automatic, force = false)
@@ -168,7 +204,7 @@ fun VpsCalculatorSheet(
     val rate = if (sameCurrency) {
         1.0
     } else if (automatic) {
-        fx?.quote?.rate
+        quote?.rate
     } else {
         manualRate.toDoubleOrNull()
     }
@@ -188,14 +224,18 @@ fun VpsCalculatorSheet(
     val provenance = when {
         sameCurrency -> stringResource(Res.string.vps_same_currency)
         !automatic -> stringResource(Res.string.vps_manual_label, manualRate)
-        fx?.quote != null -> stringResource(Res.string.vps_rate_source, ReferenceExchangeRateRepository.SOURCE, fx!!.quote!!.date)
+        quote != null -> stringResource(Res.string.vps_rate_source, ReferenceExchangeRateRepository.SOURCE, quote.date)
         else -> ""
     }
-    val referenceNote = stringResource(Res.string.vps_rate_reference)
     val cacheNote = when {
-        fx?.refreshFailed == true && fx?.quote != null -> stringResource(Res.string.vps_rate_failed_cached)
+        fx?.refreshFailed == true && quote != null -> stringResource(Res.string.vps_rate_failed_cached)
         fx?.refreshFailed == true -> stringResource(Res.string.vps_rate_failed)
         fx?.fromCache == true -> stringResource(Res.string.vps_rate_cached)
+        else -> ""
+    }
+    val quoteStatus = when {
+        fx?.refreshFailed == true -> stringResource(Res.string.vps_compact_stale)
+        fx?.fromCache == true -> stringResource(Res.string.vps_compact_cached)
         else -> ""
     }
     val pushAmount = pushState.text.toString().toDoubleOrNull()
@@ -224,7 +264,7 @@ fun VpsCalculatorSheet(
             renewal = VpsValueCalculator.decimal(price.toDouble()),
             cycle = period.toInt().toString(),
             today = today.toString(),
-            expiry = date.toString(),
+            expiry = if (expiryIsEstimated) stringResource(Res.string.vps_expiry_estimated_value, date.toString()) else date.toString(),
             base = base,
             target = target,
             asking = asking.toDoubleOrNull()?.let { VpsValueCalculator.decimal(it) }.orEmpty(),
@@ -239,17 +279,6 @@ fun VpsCalculatorSheet(
             brokerMode = brokerMode,
             brokerValue = brokerState.text.toString(),
             brokerPayer = brokerPayer,
-            rateSource = if (!automatic) {
-                stringResource(Res.string.vps_compact_manual)
-            } else {
-                val source = fx?.quote?.let { ReferenceExchangeRateRepository.SOURCE + " · " + it.date }.orEmpty()
-                val status = when {
-                    fx?.refreshFailed == true -> stringResource(Res.string.vps_compact_stale)
-                    fx?.fromCache == true -> stringResource(Res.string.vps_compact_cached)
-                    else -> ""
-                }
-                listOf(source, status).filter { it.isNotBlank() }.joinToString(" · ")
-            },
         )
     } else {
         null
@@ -302,21 +331,45 @@ fun VpsCalculatorSheet(
                     }
                     CalculatorNumber(priceState, stringResource(Res.string.vps_renewal_price))
                     CalculatorNumber(periodState, stringResource(Res.string.vps_cycle_days), integer = true)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(30, 90, 180, 365, 730, 1095).forEach { days ->
-                            FilterChip(selected = period == days.toString(), onClick = { periodState.setTextAndPlaceCursorAtEnd(days.toString()) }, label = { Text(days.toString()) })
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
+                        vpsCyclePresets.forEach { (days, label) ->
+                            FilterChip(
+                                selected = period == days.toString(),
+                                onClick = {
+                                    val enteredExpiry = expiryState.text.toString()
+                                    periodState.setTextAndPlaceCursorAtEnd(days.toString())
+                                    if (enteredExpiry.isBlank() || enteredExpiry == lastEstimatedExpiry) {
+                                        VpsValueCalculator.estimateExpiry(today, days)?.let(::fillEstimatedExpiry)
+                                    }
+                                },
+                                label = { Text(stringResource(label, days.toString())) },
+                            )
                         }
                     }
                     Text(stringResource(Res.string.vps_cycle_note), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        state = expiryState,
-                        label = { Text(stringResource(Res.string.vps_expiry)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                        onKeyboardAction = { hideKeyboard() },
-                        modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
-                    )
+                    Column {
+                        OutlinedTextField(
+                            state = expiryState,
+                            label = { Text(stringResource(Res.string.vps_expiry)) },
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                            onKeyboardAction = { hideKeyboard() },
+                            modifier = Modifier.fillMaxWidth(),
+                            trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
+                        )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                            if (expiryIsEstimated) {
+                                Text(stringResource(Res.string.vps_expiry_estimated_hint), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(
+                                enabled = periodEstimate != null,
+                                onClick = {
+                                    hideKeyboard()
+                                    periodEstimate?.let(::fillEstimatedExpiry)
+                                },
+                            ) { Text(stringResource(Res.string.vps_expiry_fill)) }
+                        }
+                    }
                     CurrencySelector(stringResource(Res.string.vps_target_currency), target) {
                         if (target != it) manualRateState.clearText()
                         target = it
@@ -330,20 +383,29 @@ fun VpsCalculatorSheet(
                             Switch(checked = automatic, onCheckedChange = { automatic = it }, modifier = Modifier.semantics { contentDescription = automaticRateLabel })
                         }
                         if (automatic) {
-                            Text(stringResource(Res.string.vps_rate, base, target))
-                            if (loading) Text(stringResource(Res.string.vps_loading))
-                            fx?.quote?.let { Text(VpsValueCalculator.decimal(it.rate, 6)) }
-                            if (provenance.isNotEmpty()) Text(provenance, style = MaterialTheme.typography.bodySmall)
-                            if (cacheNote.isNotEmpty()) Text(cacheNote, style = MaterialTheme.typography.bodySmall)
-                            TextButton(
-                                onClick = { rateViewModel.load(base, target, enabled = automatic, force = true) },
-                                enabled = !loading,
-                            ) { Text(stringResource(Res.string.vps_refresh)) }
+                            val reference = if (quote != null) {
+                                stringResource(Res.string.vps_reference_quote, base, VpsValueCalculator.decimal(quote.rate, 6), target, quote.date) +
+                                    if (quoteStatus.isNotBlank()) " · $quoteStatus" else ""
+                            } else if (loading || fx == null) {
+                                stringResource(Res.string.vps_loading)
+                            } else {
+                                cacheNote
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(reference, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(
+                                    onClick = { rateViewModel.load(base, target, enabled = automatic, force = true) },
+                                    enabled = !loading,
+                                ) { Text(stringResource(Res.string.vps_refresh)) }
+                            }
                         } else {
                             CalculatorNumber(manualRateState, stringResource(Res.string.vps_rate, base, target))
                             Text(stringResource(Res.string.vps_manual_rate), style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(referenceNote, style = MaterialTheme.typography.bodySmall)
                     }
                     CalculatorNumber(pushState, stringResource(Res.string.vps_push_fee))
                     Text(stringResource(Res.string.vps_push_currency))
@@ -378,7 +440,6 @@ fun VpsCalculatorSheet(
                             }
                         }
                         summary.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-                        Text(summary.briefNote, style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = summary.canCopy, onClick = {
                             copy(summary.title, summary.text, copyLabel)
                         }) { Text(copyLabel) }
@@ -408,6 +469,7 @@ fun VpsCalculatorSheet(
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let {
+                        lastEstimatedExpiry = null
                         expiryState.setTextAndPlaceCursorAtEnd(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString())
                     }
                     pickDate = false

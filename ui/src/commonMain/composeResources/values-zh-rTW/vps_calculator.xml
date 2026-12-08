@@ -5,13 +5,23 @@
     <string name="vps_source_currency">續費幣別</string>
     <string name="vps_target_currency">結果及售價幣別</string>
     <string name="vps_cycle_days">付款週期（天，可修改）</string>
-    <string name="vps_cycle_note">快捷週期以固定 30／90／180／365 天估算；閏年或實際帳期不同可修改天數。</string>
+    <string name="vps_cycle_note">按固定天數估算，實際帳期不同時可自訂。</string>
+    <string name="vps_cycle_preset_month">月付 · %1$s 天</string>
+    <string name="vps_cycle_preset_quarter">季付 · %1$s 天</string>
+    <string name="vps_cycle_preset_half_year">半年 · %1$s 天</string>
+    <string name="vps_cycle_preset_year">年付 · %1$s 天</string>
+    <string name="vps_cycle_preset_two_years">兩年 · %1$s 天</string>
+    <string name="vps_cycle_preset_three_years">三年 · %1$s 天</string>
     <string name="vps_expiry">到期日期（YYYY-MM-DD）</string>
     <string name="vps_pick_date">選擇到期日期</string>
+    <string name="vps_expiry_estimated_hint">估算日期，以商家實際到期日為準</string>
+    <string name="vps_expiry_estimated_value">%1$s（估算）</string>
+    <string name="vps_expiry_fill">按週期填入</string>
     <string name="vps_today">計算日期：%1$s（本機日期）</string>
     <string name="vps_selling_price">交易價（不含費用，選填）</string>
     <string name="vps_auto_rate">自動取得參考匯率</string>
-    <string name="vps_rate">匯率：1 %1$s = ? %2$s</string>
+    <string name="vps_rate">手填匯率：1 %1$s = ? %2$s</string>
+    <string name="vps_reference_quote">參考匯率：1 %1$s = %2$s %3$s · 報價日期 %4$s</string>
     <string name="vps_loading">正在取得參考匯率…</string>
     <string name="vps_refresh">重新整理匯率</string>
     <string name="vps_manual_rate">手動匯率（切換幣別後需重新輸入）</string>
@@ -99,17 +109,15 @@
     <string name="vps_compact_cycle">%1$s 天</string>
     <string name="vps_compact_residual">機器殘值</string>
     <string name="vps_compact_price">交易價格</string>
-    <string name="vps_compact_premium">溢價（未計費）</string>
-    <string name="vps_compact_discount">折價（未計費）</string>
+    <string name="vps_compact_premium">比殘值高</string>
+    <string name="vps_compact_discount">比殘值低</string>
     <string name="vps_compact_par">平價</string>
     <string name="vps_compact_buyer">買家總支出</string>
     <string name="vps_compact_seller">賣家淨實收</string>
     <string name="vps_compact_daily">買家日均成本</string>
     <string name="vps_compact_per_day">%1$s %2$s／天</string>
-    <string name="vps_compact_fees">額外費用</string>
     <string name="vps_compact_rate">參考匯率</string>
     <string name="vps_compact_details">計算說明與匯率詳情</string>
-    <string name="vps_compact_note">時間比例估算，非商家退款價。</string>
     <string name="vps_compact_split">AA：買家 %1$s／賣家 %2$s %3$s</string>
     <string name="vps_compact_manual">手填</string>
     <string name="vps_compact_cached">快取</string>

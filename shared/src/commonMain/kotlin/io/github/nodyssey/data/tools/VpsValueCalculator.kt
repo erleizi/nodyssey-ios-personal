@@ -1,11 +1,18 @@
 package io.github.nodyssey.data.tools
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlin.math.round
 
 /** Fixed-day proration, deliberately independent of a seller's promotional first invoice. */
 object VpsValueCalculator {
     val currencies: List<String> = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "CAD", "AUD", "SGD", "TWD")
+    private val supportedCycleDays = 1..36500
+
+    /** A full fixed-day period from the local calculation date, not a merchant due date. */
+    fun estimateExpiry(today: LocalDate, cycleDays: Int): LocalDate? =
+        cycleDays.takeIf { it in supportedCycleDays }?.let { today.plus(it, DateTimeUnit.DAY) }
 
     data class Value(
         val daysRemaining: Int,
@@ -24,7 +31,7 @@ object VpsValueCalculator {
         exchangeRate: Double,
         sellingPrice: Double? = null,
     ): Value? {
-        if (!renewalPrice.isFinite() || renewalPrice <= 0.0 || cycleDays !in 1..36500) return null
+        if (!renewalPrice.isFinite() || renewalPrice <= 0.0 || cycleDays !in supportedCycleDays) return null
         if (!exchangeRate.isFinite() || exchangeRate <= 0.0) return null
         if (sellingPrice != null && (!sellingPrice.isFinite() || sellingPrice < 0.0)) return null
         val days = (expiry.toEpochDays() - today.toEpochDays()).coerceAtLeast(0).toInt()
