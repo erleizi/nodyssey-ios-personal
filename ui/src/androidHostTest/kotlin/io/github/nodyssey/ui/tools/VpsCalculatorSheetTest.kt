@@ -484,7 +484,8 @@ class VpsCalculatorSheetTest {
             composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
-        composeRule.onNodeWithText("CNY（人民币）").performClick()
+        // The target-currency button is also CNY; the open dropdown is the second root.
+        composeRule.onAllNodesWithText("CNY（人民币）")[1].performClick()
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("299")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-05-19")
         val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
