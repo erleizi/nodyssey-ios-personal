@@ -21,6 +21,7 @@ import io.github.nodyssey.data.filterConversations
 import io.github.nodyssey.data.organizeConversations
 import io.github.nodyssey.data.session.SessionRepository
 import io.github.nodyssey.di.AppContainer
+import io.github.nodyssey.ui.common.withholdsPrivateHistory
 import io.github.nodyssey.ui.postlist.toSiteError
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.SiteError
@@ -54,6 +55,8 @@ class NotificationsViewModel(
     private var loadJob: Job? = null
     private var pickerJob: Job? = null
     private val pinMutex = Mutex()
+    private var visibleGeneration = session.state.value.generation
+    private fun sameAccess(generation: Int = visibleGeneration): Boolean = session.state.value.let { it.isSignedIn && it.generation == generation }
 
     val canOrganizeConversations: Boolean get() = conversationOrganizerStore != null
 
@@ -69,11 +72,18 @@ class NotificationsViewModel(
             .onEach { value ->
                 loadJob?.cancel()
                 pickerJob?.cancel()
+                val changed = visibleGeneration != value.generation
+                visibleGeneration = value.generation
+                if (changed && value.isSignedIn) repository.clearCounts()
                 _uiState.update {
-                    if (value.isSignedIn) {
+                    if (!changed && value.isSignedIn) {
                         it.copy(isSignedIn = true)
                     } else {
+                        // Keep device-level preferences, not the previous account's conversations,
+                        // notification rows, read counts, picker results or active filter text.
                         NotificationsUiState(
+                            isSignedIn = value.isSignedIn,
+                            selectedTab = it.selectedTab,
                             pinnedConversations = it.pinnedConversations,
                             userNotes = it.userNotes,
                         )
@@ -115,7 +125,8 @@ class NotificationsViewModel(
      * must not replace the other group's rows with an error screen about a list that loaded fine.
      */
     fun refresh() {
-        if (!session.state.value.isSignedIn) return
+        val generation = visibleGeneration
+        if (!sameAccess(generation)) return
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
@@ -129,11 +140,14 @@ class NotificationsViewModel(
                 counts.await()
                 val loadedItems = interactions.await()
                 val loadedConversations = conversations.await()
+                if (!sameAccess(generation)) return@launch
+                val canKeepNotices = !loadedItems.exceptionOrNull()?.toSiteError().withholdsPrivateHistory()
+                val canKeepConversations = !loadedConversations.exceptionOrNull()?.toSiteError().withholdsPrivateHistory()
                 _uiState.update { state ->
                     state.copy(
-                        items = loadedItems.getOrElse { state.items },
-                        conversations = loadedConversations.getOrElse { state.conversations },
-                        conversationsLoaded = state.conversationsLoaded || loadedConversations.isSuccess,
+                        items = loadedItems.getOrElse { if (canKeepNotices) state.items else emptyList() },
+                        conversations = loadedConversations.getOrElse { if (canKeepConversations) state.conversations else emptyList() },
+                        conversationsLoaded = loadedConversations.isSuccess || (state.conversationsLoaded && canKeepConversations),
                         isLoading = false,
                         errors =
                         buildMap {
@@ -181,28 +195,32 @@ class NotificationsViewModel(
      * than restoring the badges by hand — whatever it says is the truth either way.
      */
     fun markAllRead() {
-        val tab = _uiState.value.selectedTab
+        val generation = visibleGeneration
+        if (!sameAccess(generation)) return
         val state = _uiState.value
+        if (!state.hasUnread) return
+        val tab = state.selectedTab
         // Only the groups the button belongs to. Zeroing the whole `NotificationCounts` used to wipe
         // every badge, so 全部已读 on 通知 also claimed the unread 私信 had been read.
         tab.categories.forEach { category ->
             repository.noteRead(category = category, count = state.counts.forCategory(category))
         }
         _uiState.update {
-            it.copy(
-                items = it.items.map(ForumNotification::read),
-                conversations = it.conversations.map { row -> row.copy(unreadCount = 0) },
-            )
+            when (tab) {
+                NotificationTab.INTERACTIONS -> it.copy(items = it.items.map(ForumNotification::read))
+                NotificationTab.MESSAGES -> it.copy(conversations = it.conversations.map { row -> row.copy(unreadCount = 0) })
+            }
         }
         viewModelScope.launch {
+            if (!sameAccess(generation)) return@launch
             runCatchingExceptCancellation {
                 if (tab == NotificationTab.MESSAGES) {
                     messages.markAllRead()
-                    repository.refreshCounts()
+                    if (sameAccess(generation)) repository.refreshCounts()
                 } else {
                     // Both endpoints: the site has no "all groups" call, and the list on screen is
                     // the two of them.
-                    tab.categories.forEach { repository.markAllRead(it) }
+                    tab.categories.forEach { if (sameAccess(generation)) repository.markAllRead(it) }
                 }
             }.onFailure { refresh() }
         }
@@ -216,6 +234,8 @@ class NotificationsViewModel(
      * survived being acted on — through a refresh, and through a restart.
      */
     fun markOpened(id: String) {
+        val generation = visibleGeneration
+        if (!sameAccess(generation)) return
         val item = _uiState.value.items.firstOrNull { it.id == id } ?: return
         _uiState.update { state ->
             state.copy(items = state.items.map { if (it.id == id) it.read() else it })
@@ -224,7 +244,7 @@ class NotificationsViewModel(
         viewModelScope.launch {
             // Every group the row arrived in, not just the one whose sentence it is showing: a
             // folded row is two unread rows on the server.
-            runCatchingExceptCancellation { repository.markViewed(item.sources) }
+            if (sameAccess(generation)) runCatchingExceptCancellation { repository.markViewed(item.sources) }
         }
     }
 
@@ -236,6 +256,7 @@ class NotificationsViewModel(
      * moment later.
      */
     fun markConversationOpened(uid: Long) {
+        if (!sameAccess()) return
         val conversation = _uiState.value.conversations.firstOrNull { it.uid == uid } ?: return
         repository.noteRead(NotificationCategory.MESSAGES, conversation.unreadCount)
         _uiState.update { state ->
@@ -388,7 +409,12 @@ data class NotificationsUiState(
         get() = filterConversations(organizedConversations, conversationFilter, userNotes)
 
     val hasUnread: Boolean
-        get() = items.any(ForumNotification::isUnread) || conversations.any { it.unreadCount > 0 }
+        get() = isSignedIn && (
+            counts.forTab(selectedTab) > 0 || when (selectedTab) {
+                NotificationTab.INTERACTIONS -> items.any(ForumNotification::isUnread)
+                NotificationTab.MESSAGES -> conversations.any { it.unreadCount > 0 }
+            }
+            )
 
     val isEmpty: Boolean
         get() = isEmptyOf(selectedTab)

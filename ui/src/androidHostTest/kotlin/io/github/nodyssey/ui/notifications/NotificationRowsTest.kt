@@ -78,6 +78,36 @@ class NotificationRowsTest {
         assertEquals(NotificationListRow.Day(NotificationDay.EARLIER), rows.first())
     }
 
+    @Test
+    fun `recent and day projections retain the exact destinations and folded unread row keys`() {
+        val both = item("9", now).let {
+            it.copy(
+                postId = 42L,
+                floor = "#17",
+                sources = it.sources + NotificationSource(NotificationCategory.MENTIONS, 831L, isUnread = false),
+            )
+        }
+        val missing = item("5", null).copy(postId = null, createdAtText = "server only")
+        val input = listOf(both, missing)
+        val recent = notificationRows(input, now, zone, groupByDate = false)
+        val grouped = notificationRows(input, now, zone)
+        assertEquals(listOf("9", "5"), recent.map { it.key })
+        assertEquals(input, recent.filterIsInstance<NotificationListRow.Item>().map { it.item })
+        assertEquals(input, grouped.filterIsInstance<NotificationListRow.Item>().map { it.item })
+        assertEquals(emptyList<NotificationListRow>(), notificationRows(emptyList(), now, zone, groupByDate = false))
+    }
+
+    @Test
+    fun `short clock uses elapsed minutes then local calendar days and never calls a future event new`() {
+        assertEquals(InboxAge.Now, inboxAge(now - 59_999L, now, zone))
+        assertEquals(InboxAge.Minutes(8), inboxAge(now - 8 * 60_000L, now, zone))
+        assertEquals(InboxAge.Hours(2), inboxAge(now - 2 * HOUR, now, zone))
+        assertEquals(InboxAge.Yesterday, inboxAge(now - 12 * HOUR, now, zone))
+        assertEquals(InboxAge.Days(3), inboxAge(now - 3 * DAY, now, zone))
+        assertEquals(InboxAge.Date(7, 18), inboxAge(now - 8 * DAY, now, zone))
+        assertEquals(InboxAge.Date(7, 27), inboxAge(now + DAY, now, zone))
+    }
+
     private companion object {
         const val HOUR = 60 * 60_000L
         const val DAY = 24 * HOUR

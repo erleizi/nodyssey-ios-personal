@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thread_compact_calculate">VPS計算機</string>
+    <string name="thread_compact_select">選文帶入</string>
+    <string name="thread_compact_reply">寫回覆</string>
+    <string name="thread_compact_op_only">只看樓主</string>
+    <string name="thread_compact_all_replies">全部回覆</string>
+</resources>

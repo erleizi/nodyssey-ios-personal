@@ -1,0 +1,7 @@
+<resources>
+    <string name="vps_fee_add">Add fees</string>
+    <string name="vps_fee_edit">Edit fees</string>
+    <string name="vps_fee_collapse">Hide fee settings</string>
+    <string name="vps_fee_review_inputs">Invalid fee input. Expand to check it.</string>
+    <string name="about_personal_build_id">Personal build #%1$s · %2$s</string>
+</resources>

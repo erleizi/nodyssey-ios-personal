@@ -1,11 +1,18 @@
 package io.github.nodyssey.ui.history
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import io.github.nodyssey.data.ReadHistoryEntry
@@ -59,6 +66,52 @@ class ReadHistoryScreenTest {
         commentCount = 10,
         lastReadAtMillis = now,
     )
+
+    @Test
+    fun `the real history row remains reachable when the same route returns before its rows`() {
+        val all = (1L..60L).map { entry(it, "history $it") }
+        var visible by mutableStateOf(true)
+        var waiting by mutableStateOf(false)
+        var tapped: Long? = null
+        composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            PlazaTheme {
+                if (visible) {
+                    holder.SaveableStateProvider("history-route") {
+                        ReadHistoryScreen(
+                            state = ReadHistoryUiState(isLoading = waiting, entries = if (waiting) emptyList() else all),
+                            onBack = {},
+                            onPostClick = {
+                                tapped = it
+                                visible = false
+                            },
+                            onRemove = {},
+                            onRestore = {},
+                            onClearAll = {},
+                            onLimitChange = {},
+                            nowMillis = now,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey(42L)
+        composeRule.onNodeWithText("history 42").performClick()
+        composeRule.runOnIdle {
+            assertEquals(42L, tapped)
+            waiting = true
+            visible = true
+        }
+        composeRule.onNodeWithText("history 42").assertDoesNotExist()
+        composeRule.runOnIdle { waiting = false }
+        composeRule.onNodeWithText("history 42").assertIsDisplayed()
+        // Also cover a brief reload without disposing the entry's own composition.
+        composeRule.runOnIdle { waiting = true }
+        composeRule.onNodeWithText("history 42").assertDoesNotExist()
+        composeRule.runOnIdle { waiting = false }
+        composeRule.onNodeWithText("history 42").assertIsDisplayed()
+        composeRule.onNodeWithText("history 1").assertIsNotDisplayed()
+    }
 
     private fun openMenu() {
         composeRule.onNodeWithContentDescription("更多").performClick()

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thread_compact_calculate">VPS calculator</string>
+    <string name="thread_compact_select">Select text</string>
+    <string name="thread_compact_reply">Write reply</string>
+    <string name="thread_compact_op_only">OP only</string>
+    <string name="thread_compact_all_replies">All replies</string>
+</resources>

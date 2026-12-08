@@ -1,0 +1,11 @@
+<resources>
+    <string name="message_delivery_unknown">发送结果待确认</string>
+    <string name="message_delivery_check">核对会话</string>
+    <string name="message_delivery_checking">正在刷新会话…</string>
+    <string name="message_delivery_check_failed">未能刷新会话，消息没有重新发送。</string>
+    <string name="message_delivery_checked">会话已刷新，请核对上方记录。清除待确认项不会撤回已送达的消息。</string>
+    <string name="message_delivery_resend">重新发送</string>
+    <string name="message_delivery_resend_warning">上一条可能已经送达。仍要再发送一次吗？</string>
+    <string name="message_delivery_clear">清除本地待确认项</string>
+    <string name="message_delivery_read_only">系统通知为只读会话。</string>
+</resources>

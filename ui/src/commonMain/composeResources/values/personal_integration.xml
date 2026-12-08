@@ -1,0 +1,7 @@
+<resources>
+    <string name="vps_fee_add">添加费用</string>
+    <string name="vps_fee_edit">编辑费用</string>
+    <string name="vps_fee_collapse">收起费用设置</string>
+    <string name="vps_fee_review_inputs">费用输入无效，请展开检查。</string>
+    <string name="about_personal_build_id">自用构建 #%1$s · %2$s</string>
+</resources>

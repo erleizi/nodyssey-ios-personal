@@ -59,6 +59,7 @@ import io.github.nodyssey.ui.common.describedAsLoading
 import io.github.nodyssey.ui.common.shortMessage
 import io.github.nodyssey.ui.common.siteErrorRecovery
 import io.github.nodyssey.ui.resources.Res
+import io.github.nodyssey.ui.resources.action_close
 import io.github.nodyssey.ui.resources.flow_messages_actions
 import io.github.nodyssey.ui.resources.flow_messages_failed
 import io.github.nodyssey.ui.resources.flow_messages_filter
@@ -66,6 +67,7 @@ import io.github.nodyssey.ui.resources.flow_messages_no_match
 import io.github.nodyssey.ui.resources.flow_messages_note
 import io.github.nodyssey.ui.resources.flow_messages_pin
 import io.github.nodyssey.ui.resources.flow_messages_unpin
+import io.github.nodyssey.ui.resources.inbox_recent_conversations
 import io.github.nodyssey.ui.resources.messages_empty
 import io.github.nodyssey.ui.resources.messages_new_conversation
 import io.github.nodyssey.ui.resources.messages_new_conversation_empty
@@ -139,6 +141,15 @@ internal fun ConversationList(
                     bottom = FAB_CLEARANCE + bottomInset,
                 ),
             ) {
+                if (iosCards && (pinned.isNotEmpty() || others.isNotEmpty())) {
+                    item(key = "recent-conversations") {
+                        SectionLabel(
+                            stringResource(Res.string.inbox_recent_conversations),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            contentPadding = ListGroupLabelPadding,
+                        )
+                    }
+                }
                 item(key = "conversation-filter") {
                     OutlinedTextField(
                         value = state.conversationFilter,
@@ -373,9 +384,11 @@ private fun conversationStamp(
     conversation: MessageConversation,
     nowMillis: Long,
 ): String? =
-    conversation.updatedAtMillis
-        ?.let { TimeFormat.conversationStamp(it, nowMillis) }
-        ?: conversation.updatedAtText
+    if (LocalIosReadingCards.current) {
+        shortInboxTime(conversation.updatedAtMillis, conversation.updatedAtText, nowMillis)
+    } else {
+        conversation.updatedAtMillis?.let { TimeFormat.conversationStamp(it, nowMillis) } ?: conversation.updatedAtText
+    }
 
 /**
  * The last message as one line: the Markdown flattened away, the pictures named — see [previewText].
@@ -409,6 +422,11 @@ private fun NewConversationSheet(
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         title = stringResource(Res.string.messages_new_conversation),
         subtitle = stringResource(Res.string.messages_new_conversation_intro),
+        action = if (LocalIosReadingCards.current) {
+            { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_close)) } }
+        } else {
+            null
+        },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = Spacing.lg).padding(bottom = Spacing.xl),

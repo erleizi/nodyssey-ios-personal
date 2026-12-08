@@ -501,6 +501,22 @@ fun PostDetailScreen(
         }
         onlyOriginalPoster = !onlyOriginalPoster
     }
+    // No visible original to attach to on a bodyless page, an empty post or a concealed opening
+    // floor. Keep the old tools there; the existing selection gate still decides if text is usable.
+    val onSelectOriginal: (() -> Unit)? = selectionAction?.let { { fullSelection = true } }
+    val inlineTools: (@Composable () -> Unit)? = if (LocalIosReadingCards.current && !bodyBlocked && !body?.nodes.isNullOrEmpty()) {
+        {
+            ThreadCompactTools(
+                onCalculateVps = onCalculateVps,
+                onSelectOriginal = onSelectOriginal,
+                onReply = { onReply(null) },
+                onlyOriginalPoster = onlyOriginalPoster,
+                onToggleOriginalPoster = ::toggleOriginalPoster,
+            )
+        }
+    } else {
+        null
+    }
     LaunchedEffect(restoreAnchor, itemLayout, state.comments) {
         val anchor = restoreAnchor ?: return@LaunchedEffect
         val (index, offset) = anchor.resolve(state.comments, itemLayout)
@@ -803,10 +819,10 @@ fun PostDetailScreen(
                 tracked = state.tracked,
                 onToggleTrack = onToggleTrack,
                 onlyOriginalPoster = onlyOriginalPoster,
-                onToggleOriginalPoster = ::toggleOriginalPoster,
+                onToggleOriginalPoster = if (inlineTools == null) ::toggleOriginalPoster else null,
                 onCommentBookmarks = if (state.commentBookmarksAvailable) ({ showCommentBookmarks = true }) else null,
-                onCalculateVps = onCalculateVps,
-                onSelectOriginal = selectionAction?.let { { fullSelection = true } },
+                onCalculateVps = onCalculateVps.takeIf { inlineTools == null },
+                onSelectOriginal = onSelectOriginal.takeIf { inlineTools == null },
             )
         },
     ) { padding ->
@@ -906,6 +922,7 @@ fun PostDetailScreen(
                                     commentIndices = commentIndices,
                                     onlyOriginalPoster = onlyOriginalPoster,
                                     onToggleOriginalPoster = ::toggleOriginalPoster,
+                                    inlineTools = inlineTools,
                                     expandedCommentKeys = expandedCommentKeys,
                                     onToggleExpanded = { key ->
                                         expandedCommentKeys = if (key in expandedCommentKeys) expandedCommentKeys - key else expandedCommentKeys + key
@@ -1230,7 +1247,7 @@ private fun DetailTopBar(
     tracked: Boolean? = null,
     onToggleTrack: () -> Unit = {},
     onlyOriginalPoster: Boolean = false,
-    onToggleOriginalPoster: () -> Unit = {},
+    onToggleOriginalPoster: (() -> Unit)? = null,
     onCommentBookmarks: (() -> Unit)? = null,
     onCalculateVps: (() -> Unit)? = null,
     onSelectOriginal: (() -> Unit)? = null,
@@ -1308,10 +1325,12 @@ private fun DetailTopBar(
                         runTool { copy("post", postUrl, linkCopied) }
                     }
                     DetailToolItem(shareLabel, PlazaIcons.OpenInNew) { runTool { shareText("$title\n$postUrl", shareLabel) } }
-                    DetailToolItem(
-                        stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster),
-                        PlazaIcons.PersonSearch,
-                    ) { runTool(onToggleOriginalPoster) }
+                    onToggleOriginalPoster?.let { toggle ->
+                        DetailToolItem(
+                            stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster),
+                            PlazaIcons.PersonSearch,
+                        ) { runTool(toggle) }
+                    }
                     onCommentBookmarks?.let { open ->
                         DetailToolItem(stringResource(Res.string.thread_comment_bookmarks), PlazaIcons.Bookmark) { runTool(open) }
                     }
@@ -1414,6 +1433,7 @@ private fun ThreadList(
     commentIndices: List<Int>?,
     onlyOriginalPoster: Boolean,
     onToggleOriginalPoster: () -> Unit,
+    inlineTools: (@Composable () -> Unit)?,
     expandedCommentKeys: List<String>,
     onToggleExpanded: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -1572,9 +1592,14 @@ private fun ThreadList(
         if (state.hasContent) {
             item(key = "comments-header") {
                 Column {
+                    // After the entire opening post (including its lazy footer), before even the
+                    // reply count. Sharing this item keeps every ThreadItemLayout floor index valid.
+                    inlineTools?.invoke()
                     CommentsHeader(count = state.comments.size)
-                    TextButton(onClick = onToggleOriginalPoster, modifier = Modifier.padding(horizontal = FloorInset)) {
-                        Text(stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster))
+                    if (inlineTools == null) {
+                        TextButton(onClick = onToggleOriginalPoster, modifier = Modifier.padding(horizontal = FloorInset)) {
+                            Text(stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster))
+                        }
                     }
                     if (onlyOriginalPoster) {
                         Text(

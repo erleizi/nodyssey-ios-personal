@@ -297,6 +297,7 @@ internal fun VpsCalculatorPanel(
     val automaticRateLabel = stringResource(Res.string.vps_auto_rate)
     val brokerFeeLabel = stringResource(Res.string.vps_broker_enabled)
     val iosCards = LocalIosReadingCards.current
+    var feesExpanded by rememberSaveable { mutableStateOf(false) }
     val panelShape = when {
         !iosCards -> RectangleShape
         minimized -> RoundedCornerShape(50)
@@ -436,24 +437,43 @@ internal fun VpsCalculatorPanel(
                             Text(stringResource(Res.string.vps_manual_rate), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    CalculatorNumber(pushState, stringResource(Res.string.vps_push_fee))
-                    Text(stringResource(Res.string.vps_push_currency))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = pushInBase, onClick = { pushInBase = true }, label = { Text(stringResource(Res.string.vps_source_currency) + " " + calculatorCurrencyLabel(base)) })
-                        FilterChip(selected = !pushInBase, onClick = { pushInBase = false }, label = { Text(stringResource(Res.string.vps_target_currency) + " " + calculatorCurrencyLabel(target)) })
+                    if (iosCards) {
+                        VpsFeeDisclosureHeader(
+                            expanded = feesExpanded,
+                            pushText = pushState.text.toString(),
+                            pushCurrency = if (pushInBase) base else target,
+                            pushPayer = pushPayer,
+                            brokerEnabled = brokerEnabled,
+                            brokerMode = brokerMode,
+                            brokerText = brokerState.text.toString(),
+                            brokerPayer = brokerPayer,
+                            target = target,
+                            onToggle = {
+                                if (feesExpanded) hideKeyboard()
+                                feesExpanded = !feesExpanded
+                            },
+                        )
                     }
-                    FeePayerSelector(stringResource(Res.string.vps_push_payer), pushPayer) { pushPayer = it }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(Res.string.vps_broker_enabled), modifier = Modifier.weight(1f))
-                        Switch(checked = brokerEnabled, onCheckedChange = { brokerEnabled = it }, modifier = Modifier.semantics { contentDescription = brokerFeeLabel })
-                    }
-                    if (brokerEnabled) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT, onClick = { brokerMode = VpsTradeSettlement.BrokerFeeMode.PERCENT }, label = { Text(stringResource(Res.string.vps_broker_percent)) })
-                            FilterChip(selected = brokerMode == VpsTradeSettlement.BrokerFeeMode.FIXED, onClick = { brokerMode = VpsTradeSettlement.BrokerFeeMode.FIXED }, label = { Text(stringResource(Res.string.vps_broker_fixed)) })
+                    if (!iosCards || feesExpanded) {
+                        CalculatorNumber(pushState, stringResource(Res.string.vps_push_fee))
+                        Text(stringResource(Res.string.vps_push_currency))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = pushInBase, onClick = { pushInBase = true }, label = { Text(stringResource(Res.string.vps_source_currency) + " " + calculatorCurrencyLabel(base)) })
+                            FilterChip(selected = !pushInBase, onClick = { pushInBase = false }, label = { Text(stringResource(Res.string.vps_target_currency) + " " + calculatorCurrencyLabel(target)) })
                         }
-                        CalculatorNumber(brokerState, stringResource(Res.string.vps_broker_value, if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "%" else target))
-                        FeePayerSelector(stringResource(Res.string.vps_broker_payer), brokerPayer) { brokerPayer = it }
+                        FeePayerSelector(stringResource(Res.string.vps_push_payer), pushPayer) { pushPayer = it }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(Res.string.vps_broker_enabled), modifier = Modifier.weight(1f))
+                            Switch(checked = brokerEnabled, onCheckedChange = { brokerEnabled = it }, modifier = Modifier.semantics { contentDescription = brokerFeeLabel })
+                        }
+                        if (brokerEnabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT, onClick = { brokerMode = VpsTradeSettlement.BrokerFeeMode.PERCENT }, label = { Text(stringResource(Res.string.vps_broker_percent)) })
+                                FilterChip(selected = brokerMode == VpsTradeSettlement.BrokerFeeMode.FIXED, onClick = { brokerMode = VpsTradeSettlement.BrokerFeeMode.FIXED }, label = { Text(stringResource(Res.string.vps_broker_fixed)) })
+                            }
+                            CalculatorNumber(brokerState, stringResource(Res.string.vps_broker_value, if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "%" else target))
+                            FeePayerSelector(stringResource(Res.string.vps_broker_payer), brokerPayer) { brokerPayer = it }
+                        }
                     }
                     if (summary == null) {
                         Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)

@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -128,6 +130,7 @@ import io.github.nodyssey.ui.resources.search_history_empty
 import io.github.nodyssey.ui.resources.search_history_scope
 import io.github.nodyssey.ui.resources.search_in_board
 import io.github.nodyssey.ui.resources.search_load_more_failed
+import io.github.nodyssey.ui.resources.search_offline_current_results
 import io.github.nodyssey.ui.resources.search_posts_tab
 import io.github.nodyssey.ui.resources.search_recent
 import io.github.nodyssey.ui.resources.search_recent_boards
@@ -135,6 +138,7 @@ import io.github.nodyssey.ui.resources.search_remove_recent
 import io.github.nodyssey.ui.resources.search_user_hint
 import io.github.nodyssey.ui.resources.search_user_history_scope
 import io.github.nodyssey.ui.resources.search_users_tab
+import io.github.plaza.core.net.SiteError
 import io.github.plaza.designsys.component.ChoiceSegments
 import io.github.plaza.designsys.component.GroupedListItem
 import io.github.plaza.designsys.component.LayerCard
@@ -274,7 +278,12 @@ fun SearchScreen(
      * nothing scrollable on it at all, and a header left folded there would take the search field off
      * the screen with no gesture left that could bring it back.
      */
-    LaunchedEffect(state.submittedQuery, state.target, state.selectedBoard, state.sort) {
+    // Re-entering an existing screen is not a new search. Keep the restored header/list position.
+    val headerScope = listOf(state.submittedQuery, state.target.name, state.selectedBoard, state.sort.name)
+    var lastScope by remember { mutableStateOf(headerScope) }
+    LaunchedEffect(headerScope) {
+        if (headerScope == lastScope) return@LaunchedEffect
+        lastScope = headerScope
         headerScrollBehavior.state.heightOffset = 0f
         headerScrollBehavior.state.contentOffset = 0f
         navigationBarScrollConnection.reveal()
@@ -282,6 +291,9 @@ fun SearchScreen(
 
     // 左右滑动切换 between 帖子 and 用户, once there are results to swipe between. The setup screen's
     // switch is part of the form instead — what the next search looks for — and has no pages.
+    // These states outlive a disposal of the lazy rows during a refresh, not the route or search scope.
+    val postListState = key("post-results", state.submittedQuery, state.selectedBoard, state.sort.name) { rememberLazyListState() }
+    val userListState = key("user-results", state.submittedQuery) { rememberLazyListState() }
     val resultPager =
         if (state.submittedQuery != null) {
             rememberTabPagerState(
@@ -368,6 +380,7 @@ fun SearchScreen(
                     ) { index ->
                         SearchResults(
                             target = TargetOrder[index],
+                            listState = if (TargetOrder[index] == SearchTarget.POSTS) postListState else userListState,
                             state = state,
                             queryState = queryState,
                             onPostClick = onPostClick,
@@ -710,6 +723,7 @@ private fun ResultScopeRow(
 @Composable
 private fun SearchResults(
     target: SearchTarget,
+    listState: LazyListState,
     state: SearchUiState,
     queryState: TextFieldState,
     onPostClick: (Long) -> Unit,
@@ -740,6 +754,7 @@ private fun SearchResults(
                 } else {
                     // One item holding the whole group: see [UserResultGroup] for why one card.
                     LazyColumn(
+                        state = listState,
                         contentPadding = PaddingValues(horizontal = LayerPageGutter, vertical = Spacing.md),
                     ) {
                         item("users") {
@@ -760,29 +775,40 @@ private fun SearchResults(
     // out once the swipe settles. What the pager holds until then is an older answer or none.
     if (state.postResultsQuery != state.submittedQuery) return LoadingState()
     val posts = postResults ?: return LoadingState()
-    when (val refresh = posts.loadState.refresh) {
-        LoadState.Loading -> LoadingState()
-
-        is LoadState.Error ->
-            SiteErrorState(
-                error = refresh.error.toSiteError(),
-                onRetry = posts::retry,
-                onOpenBrowser = { onVerify(refresh.error.toSiteError().webViewUrl(NodeSeekSite.BASE_URL)) },
-                onSignIn = onSignIn,
-                onVerify = onVerify,
+    val refresh = posts.loadState.refresh
+    // Only a refresh explicitly started from rows already visible in this projection may keep
+    // them on a transport failure. A different query/board/order or an access error never can.
+    var checkingVisibleRows by remember(posts, state.submittedQuery, state.selectedBoard, state.sort) { mutableStateOf(false) }
+    val failure = (refresh as? LoadState.Error)?.error?.toSiteError()
+    LaunchedEffect(refresh) {
+        if (refresh is LoadState.NotLoading || (failure != null && failure != SiteError.Network)) checkingVisibleRows = false
+    }
+    val keepRows = checkingVisibleRows && posts.itemSnapshotList.items.isNotEmpty() && (refresh is LoadState.Loading || failure == SiteError.Network)
+    when {
+        (refresh is LoadState.NotLoading && posts.itemCount > 0) || keepRows ->
+            PostResults(
+                posts = posts,
+                listState = listState,
+                highlight = state.submittedQuery,
+                onPostClick = onPostClick,
+                retainedOnFailure = keepRows && failure != null,
+                onRefresh = {
+                    checkingVisibleRows = true
+                    posts.refresh()
+                },
             )
 
-        is LoadState.NotLoading -> {
-            if (posts.itemCount == 0) {
-                Box(Modifier.fillMaxSize()) { NoSearchResultsState(onClearQuery = { queryState.clearText() }) }
-            } else {
-                PostResults(
-                    posts = posts,
-                    highlight = state.submittedQuery,
-                    onPostClick = onPostClick,
-                )
-            }
-        }
+        refresh is LoadState.Error -> SiteErrorState(
+            error = refresh.error.toSiteError(),
+            onRetry = posts::retry,
+            onOpenBrowser = { onVerify(refresh.error.toSiteError().webViewUrl(NodeSeekSite.BASE_URL)) },
+            onSignIn = onSignIn,
+            onVerify = onVerify,
+        )
+
+        refresh is LoadState.Loading -> LoadingState()
+
+        else -> Box(Modifier.fillMaxSize()) { NoSearchResultsState(onClearQuery = { queryState.clearText() }) }
     }
 }
 
@@ -790,34 +816,46 @@ private fun SearchResults(
 @Composable
 private fun PostResults(
     posts: LazyPagingItems<FeedPost>,
+    listState: LazyListState,
     highlight: String?,
     onPostClick: (Long) -> Unit,
+    retainedOnFailure: Boolean,
+    onRefresh: () -> Unit,
 ) {
-    PullToRefreshBox(
-        isRefreshing = posts.loadState.refresh is LoadState.Loading,
-        onRefresh = posts::refresh,
-    ) {
-        LazyColumn(
-            contentPadding = PaddingValues(start = LayerPageGutter, end = LayerPageGutter, bottom = Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            items(
-                count = posts.itemCount,
-                key = posts.itemKey { it.summary.postId },
-            ) { index ->
-                // Same pager, same reason as the feed: a counted-but-unloaded row keeps its space.
-                when (val post = posts[index]) {
-                    null -> SearchPostCardPlaceholder()
-
-                    else ->
-                        SearchPostCard(
-                            post = post,
-                            highlight = highlight,
-                            onClick = { onPostClick(post.summary.postId) },
-                        )
-                }
+    Column(Modifier.fillMaxSize()) {
+        if (retainedOnFailure) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = LayerPageGutter), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.search_offline_current_results), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = posts::retry) { Text(stringResource(Res.string.action_retry)) }
             }
-            appendRow(posts)
+        }
+        PullToRefreshBox(
+            isRefreshing = posts.loadState.refresh is LoadState.Loading,
+            onRefresh = onRefresh,
+        ) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(start = LayerPageGutter, end = LayerPageGutter, bottom = Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                items(
+                    count = posts.itemCount,
+                    key = posts.itemKey { it.summary.postId },
+                ) { index ->
+                    // Same pager, same reason as the feed: a counted-but-unloaded row keeps its space.
+                    when (val post = posts[index]) {
+                        null -> SearchPostCardPlaceholder()
+
+                        else ->
+                            SearchPostCard(
+                                post = post,
+                                highlight = highlight,
+                                onClick = { onPostClick(post.summary.postId) },
+                            )
+                    }
+                }
+                appendRow(posts)
+            }
         }
     }
 }

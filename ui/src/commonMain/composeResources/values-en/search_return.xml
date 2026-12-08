@@ -1,0 +1,3 @@
+<resources>
+    <string name="search_offline_current_results">Refresh failed. Showing the available results for this search.</string>
+</resources>

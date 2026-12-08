@@ -63,6 +63,7 @@ import io.github.nodyssey.ui.resources.about_install_failed_invalid
 import io.github.nodyssey.ui.resources.about_install_failed_storage
 import io.github.nodyssey.ui.resources.about_install_failed_unknown
 import io.github.nodyssey.ui.resources.about_licenses_hint
+import io.github.nodyssey.ui.resources.about_personal_build_id
 import io.github.nodyssey.ui.resources.about_project_home
 import io.github.nodyssey.ui.resources.about_theme_signature
 import io.github.nodyssey.ui.resources.about_title
@@ -91,6 +92,7 @@ import io.github.nodyssey.ui.resources.about_update_unknown
 import io.github.nodyssey.ui.resources.about_version
 import io.github.nodyssey.ui.resources.action_back
 import io.github.nodyssey.ui.resources.settings_licenses
+import io.github.plaza.core.PersonalBuildId
 import io.github.plaza.core.TimeFormat
 import io.github.plaza.core.crash.CrashReport
 import io.github.plaza.core.update.AppRelease
@@ -201,6 +203,7 @@ fun AboutAppScreen(
                 appName = state.appName,
                 versionName = state.versionName,
                 versionCode = state.versionCode,
+                personalBuild = state.personalBuild,
                 check = state.update.check,
                 onCheckUpdates = onCheckUpdates,
             )
@@ -315,6 +318,7 @@ private fun AppIdentity(
     appName: String,
     versionName: String,
     versionCode: Long,
+    personalBuild: PersonalBuildId?,
     check: UpdateCheck,
     onCheckUpdates: () -> Unit,
 ) {
@@ -340,6 +344,13 @@ private fun AppIdentity(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            personalBuild?.let { origin ->
+                Text(
+                    stringResource(Res.string.about_personal_build_id, origin.run, origin.revision),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Button(

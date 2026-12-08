@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
@@ -109,6 +111,7 @@ import io.github.nodyssey.ui.composer.rememberStickerPictures
 import io.github.nodyssey.ui.notifications.previewText
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.action_back
+import io.github.nodyssey.ui.resources.action_cancel
 import io.github.nodyssey.ui.resources.action_copy
 import io.github.nodyssey.ui.resources.action_more
 import io.github.nodyssey.ui.resources.action_open_in_browser
@@ -116,6 +119,15 @@ import io.github.nodyssey.ui.resources.action_retry
 import io.github.nodyssey.ui.resources.composer_image_default_name
 import io.github.nodyssey.ui.resources.message_bubble_actions
 import io.github.nodyssey.ui.resources.message_copied
+import io.github.nodyssey.ui.resources.message_delivery_check
+import io.github.nodyssey.ui.resources.message_delivery_check_failed
+import io.github.nodyssey.ui.resources.message_delivery_checked
+import io.github.nodyssey.ui.resources.message_delivery_checking
+import io.github.nodyssey.ui.resources.message_delivery_clear
+import io.github.nodyssey.ui.resources.message_delivery_read_only
+import io.github.nodyssey.ui.resources.message_delivery_resend
+import io.github.nodyssey.ui.resources.message_delivery_resend_warning
+import io.github.nodyssey.ui.resources.message_delivery_unknown
 import io.github.nodyssey.ui.resources.message_input_hint
 import io.github.nodyssey.ui.resources.message_quote_action
 import io.github.nodyssey.ui.resources.message_quote_chip
@@ -202,6 +214,7 @@ fun MessageThreadRoute(
         onRetryLoad = viewModel::refresh,
         onSend = viewModel::send,
         onRetrySend = viewModel::retry,
+        onPendingAction = viewModel::pendingAction,
         onQuote = viewModel::quote,
         onRemoveQuote = viewModel::removeQuote,
         onPickImages = viewModel::addImages,
@@ -252,6 +265,7 @@ fun MessageThreadScreen(
     showBackButton: Boolean = true,
     /** Bubble-content links. Separate from [onOpenBrowser] so our own URLs can stay in the app. */
     onLinkClick: (String) -> Unit = onOpenBrowser,
+    onPendingAction: (String, PendingMessageAction) -> Unit = { _, _ -> },
 ) {
     val webUrl = NodeSeekSite.BASE_URL + NodeSeekSite.messageThreadWebPath(state.uid)
     var customizing by rememberSaveable { mutableStateOf(false) }
@@ -275,7 +289,7 @@ fun MessageThreadScreen(
         val topClearance = padding.calculateTopPadding()
         val direction = LocalLayoutDirection.current
         val showScamBanner =
-            state.userName != MessageConversation.SYSTEM_NAME &&
+            !state.historyWithheld && state.userName != MessageConversation.SYSTEM_NAME &&
                 (!state.isLoading || state.messages.isNotEmpty()) &&
                 (state.error == null || state.messages.isNotEmpty())
         val effectiveTopClearance = if (showScamBanner) 0.dp else topClearance
@@ -309,10 +323,10 @@ fun MessageThreadScreen(
             // empty state is one line of text, and centring inside that put it against the left edge.
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    state.isLoading && state.messages.isEmpty() ->
+                    state.isLoading && (state.historyWithheld || state.messages.isEmpty()) ->
                         LoadingState(Modifier.padding(top = effectiveTopClearance))
 
-                    state.error != null && state.messages.isEmpty() ->
+                    state.error != null && (state.historyWithheld || state.messages.isEmpty()) ->
                         Box(Modifier.padding(top = effectiveTopClearance)) {
                             SiteErrorState(
                                 error = state.error,
@@ -327,7 +341,9 @@ fun MessageThreadScreen(
 
                     state.messages.isEmpty() ->
                         Text(
-                            stringResource(Res.string.message_thread_empty),
+                            stringResource(
+                                if (state.userName == MessageConversation.SYSTEM_NAME) Res.string.message_delivery_read_only else Res.string.message_thread_empty,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -336,21 +352,29 @@ fun MessageThreadScreen(
                                 .padding(horizontal = Spacing.xl),
                         )
 
-                    else -> MessageBubbles(state, effectiveTopClearance, onLinkClick, onRetrySend, onQuote)
+                    else -> MessageBubbles(state, effectiveTopClearance, onLinkClick, onRetrySend, onPendingAction, onQuote)
                 }
             }
-            MessageComposer(
-                draftState = draftState,
-                state = state,
-                editorState = editorState,
-                onSend = onSend,
-                onRemoveQuote = onRemoveQuote,
-                onPickImages = onPickImages,
-                onPickHostedImages = { pickingHosted = true },
-                onRemoveAttachment = onRemoveAttachment,
-                onRetryAttachment = onRetryAttachment,
-                onCustomize = { customizing = true },
-            )
+            if (!state.historyWithheld && state.userName == MessageConversation.SYSTEM_NAME && state.messages.isNotEmpty()) {
+                Text(
+                    text = stringResource(Res.string.message_delivery_read_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(Spacing.sm),
+                )
+            } else if (state.allowsReplies) {
+                MessageComposer(
+                    draftState = draftState,
+                    state = state,
+                    editorState = editorState,
+                    onSend = onSend,
+                    onRemoveQuote = onRemoveQuote,
+                    onPickImages = onPickImages,
+                    onPickHostedImages = { pickingHosted = true },
+                    onRemoveAttachment = onRemoveAttachment,
+                    onRetryAttachment = onRetryAttachment,
+                    onCustomize = { customizing = true },
+                )
+            }
         }
     }
 
@@ -546,6 +570,7 @@ private fun MessageBubbles(
     topClearance: Dp,
     onOpenBrowser: (String) -> Unit,
     onRetrySend: (String) -> Unit,
+    onPendingAction: (String, PendingMessageAction) -> Unit,
     onQuote: (MessageBubble) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -590,7 +615,8 @@ private fun MessageBubbles(
                         message = row.message,
                         onOpenBrowser = onOpenBrowser,
                         onRetrySend = { onRetrySend(row.message.id) },
-                        onQuote = { onQuote(row.message) },
+                        onPendingAction = { onPendingAction(row.message.id, it) },
+                        onQuote = if (state.allowsReplies) ({ onQuote(row.message) }) else null,
                     )
             }
         }
@@ -660,7 +686,8 @@ private fun MessageBubbleRow(
     message: MessageBubble,
     onOpenBrowser: (String) -> Unit,
     onRetrySend: () -> Unit,
-    onQuote: () -> Unit,
+    onPendingAction: (PendingMessageAction) -> Unit,
+    onQuote: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val layers = LocalPlazaLayers.current
@@ -729,7 +756,7 @@ private fun MessageBubbleRow(
                 onQuote = onQuote,
             )
         }
-        MessageStatusLine(message = message, onRetrySend = onRetrySend)
+        MessageStatusLine(message = message, allowsReplies = onQuote != null, onRetrySend = onRetrySend, onPendingAction = onPendingAction)
     }
 }
 
@@ -749,7 +776,7 @@ private fun BubbleMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     content: String,
-    onQuote: () -> Unit,
+    onQuote: (() -> Unit)?,
 ) {
     val copy = rememberClipboardCopy()
     val copied = stringResource(Res.string.message_copied)
@@ -772,14 +799,16 @@ private fun BubbleMenu(
                 onDismiss()
             },
         )
-        BubbleMenuItem(
-            icon = PlazaIcons.FormatQuote,
-            label = stringResource(Res.string.message_quote_action),
-            onClick = {
-                onDismiss()
-                onQuote()
-            },
-        )
+        if (onQuote != null) {
+            BubbleMenuItem(
+                icon = PlazaIcons.FormatQuote,
+                label = stringResource(Res.string.message_quote_action),
+                onClick = {
+                    onDismiss()
+                    onQuote()
+                },
+            )
+        }
     }
 }
 
@@ -805,7 +834,9 @@ private fun BubbleMenuItem(
 @Composable
 private fun MessageStatusLine(
     message: MessageBubble,
+    allowsReplies: Boolean,
     onRetrySend: () -> Unit,
+    onPendingAction: (PendingMessageAction) -> Unit,
 ) {
     val clock = message.sentAtMillis?.let(TimeFormat::clock) ?: message.sentAtText
     val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
@@ -813,7 +844,7 @@ private fun MessageStatusLine(
     val retryLabel = stringResource(Res.string.action_retry)
     Row(
         modifier =
-        if (message.status == SendStatus.FAILED) {
+        if (message.status == SendStatus.FAILED && allowsReplies) {
             // The whole line is the one target, 「⚠ 发送失败 · 重试」 together: wide enough on its own,
             // and its words end where every other status line's do. A 48dp box for 重试 alone would
             // leave empty space under a bubble of mine, pushing the line in from the screen's end.
@@ -851,13 +882,18 @@ private fun MessageStatusLine(
                     style = style,
                     color = MaterialTheme.colorScheme.error,
                 )
-                Text(text = "·", style = style, color = MaterialTheme.colorScheme.error)
-                Text(
-                    text = retryLabel,
-                    style = style.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.error,
-                )
+                if (allowsReplies) {
+                    Text(text = "·", style = style, color = MaterialTheme.colorScheme.error)
+                    Text(
+                        text = retryLabel,
+                        style = style.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
+
+            SendStatus.UNCONFIRMED, SendStatus.CHECKING, SendStatus.CHECK_FAILED, SendStatus.CHECKED ->
+                PendingDeliveryActions(message, allowsReplies, onPendingAction)
 
             SendStatus.SENT ->
                 when {
@@ -867,6 +903,53 @@ private fun MessageStatusLine(
                     clock != null -> Text(clock, style = style, color = muted)
                 }
         }
+    }
+}
+
+/** No action on the status text itself: checking the history must never dispatch a send. */
+@Composable
+private fun PendingDeliveryActions(
+    message: MessageBubble,
+    allowsReplies: Boolean,
+    onAction: (PendingMessageAction) -> Unit,
+) {
+    var confirmResend by remember(message.id, message.status) { mutableStateOf(false) }
+    val detail = when (message.status) {
+        SendStatus.CHECKING -> Res.string.message_delivery_checking
+        SendStatus.CHECK_FAILED -> Res.string.message_delivery_check_failed
+        SendStatus.CHECKED -> Res.string.message_delivery_checked
+        else -> null
+    }
+    Column(horizontalAlignment = Alignment.End) {
+        Text(stringResource(Res.string.message_delivery_unknown), style = MaterialTheme.typography.labelMedium)
+        if (detail != null) {
+            Text(stringResource(detail), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+        }
+        if (message.canTake(PendingMessageAction.CHECK)) {
+            TextButton(onClick = { onAction(PendingMessageAction.CHECK) }) { Text(stringResource(Res.string.message_delivery_check)) }
+        }
+        if (message.canTake(PendingMessageAction.CLEAR)) {
+            TextButton(onClick = { onAction(PendingMessageAction.CLEAR) }) { Text(stringResource(Res.string.message_delivery_clear)) }
+        }
+        if (allowsReplies && message.canTake(PendingMessageAction.RESEND)) {
+            TextButton(onClick = { confirmResend = true }) { Text(stringResource(Res.string.message_delivery_resend)) }
+        }
+    }
+    if (confirmResend && allowsReplies) {
+        AlertDialog(
+            onDismissRequest = { confirmResend = false },
+            title = { Text(stringResource(Res.string.message_delivery_resend)) },
+            text = { Text(stringResource(Res.string.message_delivery_resend_warning)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmResend = false
+                    onAction(PendingMessageAction.RESEND)
+                }) { Text(stringResource(Res.string.message_delivery_resend)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResend = false }) { Text(stringResource(Res.string.action_cancel)) }
+            },
+        )
     }
 }
 

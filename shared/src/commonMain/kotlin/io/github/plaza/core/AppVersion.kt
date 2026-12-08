@@ -19,4 +19,5 @@ data class AppVersion(
      * a second answer that would have quietly stopped agreeing.
      */
     val label: String = "",
+    val personalBuild: PersonalBuildId? = null,
 )

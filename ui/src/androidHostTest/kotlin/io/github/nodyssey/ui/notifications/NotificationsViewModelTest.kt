@@ -130,7 +130,7 @@ class NotificationsViewModelTest {
     fun `mark all read clears both notification groups but not 私信`() =
         runTest(dispatcher) {
             val api = FakeApi(counts = """{"atMe":2,"message":3}""")
-            val viewModel = viewModel(api)
+            val viewModel = viewModel(api, messages = FakeMessages(unread = 3))
             advanceUntilIdle()
 
             api.counts = """{"atMe":0,"message":3}"""
@@ -146,7 +146,31 @@ class NotificationsViewModelTest {
             )
             assertEquals(0, viewModel.uiState.value.counts.mentions)
             assertEquals(3, viewModel.uiState.value.counts.messages)
+            assertEquals(3, viewModel.uiState.value.conversations.single().unreadCount)
+            assertFalse(viewModel.uiState.value.hasUnread)
+            viewModel.markAllRead()
+            advanceUntilIdle()
+            assertEquals(2, api.postedPaths.size)
         }
+
+    @Test
+    fun `clearing unread private messages does not mark a reply or submit an interaction write`() = runTest(dispatcher) {
+        val api = FakeApi(counts = """{"atMe":2,"message":3}""")
+        val messages = FakeMessages(unread = 3)
+        val model = viewModel(api, messages = messages)
+        advanceUntilIdle()
+        model.selectTab(NotificationTab.MESSAGES)
+        advanceUntilIdle()
+        api.counts = """{"atMe":2,"message":0}"""
+        model.markAllRead()
+        advanceUntilIdle()
+        assertTrue(model.uiState.value.items.single().isUnread)
+        assertEquals(0, model.uiState.value.conversations.single().unreadCount)
+        assertFalse(model.uiState.value.hasUnread)
+        assertEquals(2, model.uiState.value.counts.mentions)
+        assertEquals(emptyList<String>(), api.postedPaths)
+        assertEquals(1, messages.markedAll)
+    }
 
     /**
      * Every return to the screen calls this, so the throttle carries the difference between "timely"
@@ -246,6 +270,25 @@ class NotificationsViewModelTest {
         }
     }
 
+    @Test
+    fun `a new signed-in session with a failed refresh never falls back to the previous conversation list`() =
+        runTest(dispatcher) {
+            val access = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies))
+            val messages = FakeMessages()
+            val vm = viewModel(FakeApi("{}"), messages = messages, access = access)
+            advanceUntilIdle()
+            assertEquals("nssk", vm.uiState.value.conversations.single().userName)
+            vm.updateConversationFilter("old contact")
+            messages.fails = true
+            cookies.setCookie(NodeSeekSite.BASE_URL, "session=second-test-context")
+            access.sync()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isSignedIn)
+            assertTrue(vm.uiState.value.conversations.isEmpty())
+            assertTrue(vm.uiState.value.conversationFilter.isEmpty())
+            assertEquals(SiteError.Network, vm.uiState.value.errors[NotificationTab.MESSAGES])
+        }
+
     private fun viewModel(
         api: FakeApi,
         unread: Boolean = true,
@@ -253,6 +296,7 @@ class NotificationsViewModelTest {
         messages: MessageRepository = NoMessages,
         organizer: ConversationOrganizerStore? = null,
         notes: UserNoteStore? = null,
+        access: SessionRepository = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies)),
     ): NotificationsViewModel {
         val notifications = NotificationRepository(api)
         api.mentionUnread = unread
@@ -260,7 +304,7 @@ class NotificationsViewModelTest {
             repository = notifications,
             messages = messages,
             search = NoSearch,
-            session = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies)),
+            session = access,
             clock = clock,
             conversationOrganizerStore = organizer,
             userNoteStore = notes,
@@ -269,7 +313,14 @@ class NotificationsViewModelTest {
 }
 
 /** A conversation list that answers, or refuses to. */
-private class FakeMessages(private val fails: Boolean = false) : MessageRepository by NoMessages {
+private class FakeMessages(var fails: Boolean = false, private val unread: Int = 0) : MessageRepository by NoMessages {
+    var markedAll = 0
+        private set
+
+    override suspend fun markAllRead() {
+        markedAll++
+    }
+
     override suspend fun conversations(): List<MessageConversation> {
         if (fails) throw SiteException(SiteError.Network)
         return listOf(
@@ -281,7 +332,7 @@ private class FakeMessages(private val fails: Boolean = false) : MessageReposito
                 isSnippetMine = false,
                 updatedAtMillis = 1_785_000_000_000L,
                 updatedAtText = null,
-                unreadCount = 0,
+                unreadCount = unread,
                 isSystem = false,
             ),
         )

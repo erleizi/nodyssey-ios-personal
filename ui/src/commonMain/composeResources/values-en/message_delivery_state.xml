@@ -1,0 +1,11 @@
+<resources>
+    <string name="message_delivery_unknown">Delivery unconfirmed</string>
+    <string name="message_delivery_check">Check conversation</string>
+    <string name="message_delivery_checking">Refreshing conversation…</string>
+    <string name="message_delivery_check_failed">Could not refresh the conversation. The message was not sent again.</string>
+    <string name="message_delivery_checked">Conversation refreshed. Check the messages above. Clearing the local item does not delete any delivered message.</string>
+    <string name="message_delivery_resend">Send again</string>
+    <string name="message_delivery_resend_warning">The previous message may already have arrived. Send it again anyway?</string>
+    <string name="message_delivery_clear">Clear local item</string>
+    <string name="message_delivery_read_only">System notifications are read-only.</string>
+</resources>

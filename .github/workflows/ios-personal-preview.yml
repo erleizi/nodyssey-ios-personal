@@ -108,6 +108,18 @@ jobs:
           --tests '*VpsCalculatorSheetTest'
           --tests '*VpsSelectionImportUiTest'
           --tests '*OpeningPostSelectionTest'
+          --tests '*ThreadCompactToolsTest'
+          --tests '*NotificationRowsTest'
+          --tests '*MessageDeliveryTest'
+          --tests '*PrivateReadBoundaryTest'
+          --tests '*MessageThreadViewModelTest'
+          --tests '*MessageBubbleActionsTest'
+          --tests '*SearchScreenTest'
+          --tests '*SearchViewModelTest'
+          --tests '*ReadHistoryScreenTest'
+          --tests '*BookmarksScreenTest'
+          --tests '*BookmarksViewModelTest'
+          --tests '*PostComposerViewModelTest'
 
       - name: Build unsigned release archive
         shell: bash
@@ -140,6 +152,8 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$(cat "$RUNNER_TEMP/personal-app-version")" \
             CURRENT_PROJECT_VERSION="$(cat "$RUNNER_TEMP/personal-app-build")" \
+            NODYSSEY_PERSONAL_RUN="$GITHUB_RUN_NUMBER" \
+            NODYSSEY_PERSONAL_SHA="$GITHUB_SHA" \
             2>&1 | tee "$RUNNER_TEMP/nodyssey-ios-build.log"
 
       - name: Package and verify IPA
@@ -149,6 +163,8 @@ jobs:
           app="$RUNNER_TEMP/Nodyssey.xcarchive/Products/Applications/Nodyssey.app"
           test -d "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = io.github.nodyssey
+          test "$(/usr/libexec/PlistBuddy -c 'Print NodysseyPersonalRun' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          test "$(/usr/libexec/PlistBuddy -c 'Print NodysseySourceCommit' "$app/Info.plist")" = "$GITHUB_SHA"
           mkdir -p "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/personal-output"
           cp -R "$app" "$RUNNER_TEMP/Payload/"
           name="nodyssey-${APP_VERSION}-personal-${GITHUB_SHA:0:7}.ipa"

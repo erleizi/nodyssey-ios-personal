@@ -24,12 +24,12 @@ import io.github.nodyssey.data.session.SessionRepository
 import io.github.nodyssey.data.settings.ComposerSurface
 import io.github.nodyssey.data.settings.SettingsRepository
 import io.github.nodyssey.di.AppContainer
+import io.github.nodyssey.ui.common.withholdsPrivateHistory
 import io.github.nodyssey.ui.composer.EditorActions
 import io.github.nodyssey.ui.postlist.toSiteError
 import io.github.nodyssey.ui.space.joinedDays
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.SiteError
-import io.github.plaza.core.net.SiteException
 import io.github.plaza.core.runCatchingExceptCancellation
 import io.github.plaza.designsys.editor.EditorAction
 import io.github.plaza.designsys.editor.ToolbarLayout
@@ -38,6 +38,7 @@ import io.github.plaza.designsys.editor.editFromViewModel
 import io.github.plaza.designsys.editor.removeBlock
 import io.github.plaza.designsys.editor.toolbarLayout
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,6 +93,8 @@ class MessageThreadViewModel(
     private val uploads = ImageUploadQueue(viewModelScope, uploader)
     private var loadJob: Job? = null
     private var pendingSeed = 0L
+    private val accessAtOpen = session.state.value.generation
+    private val currentOwner: Boolean get() = session.state.value.let { it.isSignedIn && it.generation == accessAtOpen }
 
     init {
         refresh()
@@ -119,11 +122,19 @@ class MessageThreadViewModel(
             }?.launchIn(viewModelScope)
     }
 
-    fun addImages(images: List<PickedImage>) = uploads.enqueue(images)
+    private val canWrite: Boolean get() = _uiState.value.allowsReplies && currentOwner
 
-    fun retryUpload(attachment: ImageAttachment) = uploads.retry(attachment.id)
+    fun addImages(images: List<PickedImage>) {
+        if (canWrite) uploads.enqueue(images)
+    }
 
-    fun retryFailedUploads() = uploads.retryFailed()
+    fun retryUpload(attachment: ImageAttachment) {
+        if (canWrite) uploads.retry(attachment.id)
+    }
+
+    fun retryFailedUploads() {
+        if (canWrite) uploads.retryFailed()
+    }
 
     /** Dismissing a finished upload also takes its Markdown out of the draft it was written into. */
     fun removeAttachment(attachment: ImageAttachment) {
@@ -147,31 +158,32 @@ class MessageThreadViewModel(
     }
 
     fun refresh() {
-        if (!session.state.value.isSignedIn) {
-            _uiState.update { it.copy(error = SiteError.LoginRequired) }
+        loadJob?.cancel()
+        if (!currentOwner) {
+            _uiState.update { it.copy(messages = emptyList(), quotes = emptyList(), isLoading = false, error = SiteError.LoginRequired) }
             return
         }
-        loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
                 _uiState.update { it.copy(isLoading = true, error = null) }
                 runCatchingExceptCancellation { repository.thread(_uiState.value.uid) }
                     .onSuccess { thread ->
+                        if (!currentOwner) return@onSuccess
+                        // A read cancelled by a newer check cannot unlock a resend.
+                        coroutineContext.ensureActive()
                         val now = clock.nowMillis()
                         val threadJoinedDays = joinedDays(thread.createdAt, now)
-                        val resolvedName = thread.userName.ifBlank { _uiState.value.userName }
+                        val routedName = _uiState.value.userName
+                        val resolvedName = if (routedName == MessageConversation.SYSTEM_NAME) routedName else thread.userName.ifBlank { routedName }
                         _uiState.update { state ->
                             state.copy(
-                                // The server list replaces the delivered history but must not drop a
-                                // bubble that is still in flight or waiting to be retried.
-                                messages =
-                                thread.messages.map(::delivered) +
-                                    state.messages.filter { it.status != SendStatus.SENT },
+                                messages = state.messages.afterThreadRead(thread.messages.map(::delivered)),
                                 userName = resolvedName,
                                 avatarUrl = thread.avatarUrl ?: state.avatarUrl,
                                 level = thread.level ?: state.level,
                                 joinedDays = threadJoinedDays ?: state.joinedDays,
                                 isLoading = false,
+                                historyWithheld = false,
                                 error = null,
                                 nowMillis = now,
                             )
@@ -195,12 +207,21 @@ class MessageThreadViewModel(
                                     }
                                 }
                         }
-                    }.onFailure { throwable ->
-                        _uiState.update {
-                            it.copy(isLoading = false, error = throwable.toSiteError())
-                        }
+                    }.onFailure {
+                        coroutineContext.ensureActive()
+                        loadFailed(it.toSiteError())
                     }
             }
+    }
+
+    private fun loadFailed(error: SiteError) {
+        _uiState.update {
+            val withheld = it.historyWithheld || error.withholdsPrivateHistory()
+            // Keep pending user input in this VM only. Never reveal cached history again until a
+            // successful read in the same session; clearing the error for a retry is not success.
+            val rows = if (withheld) it.messages.filterNot { bubble -> bubble.status == SendStatus.SENT } else it.messages
+            it.copy(messages = rows.afterThreadRead(null), historyWithheld = withheld, isLoading = false, error = error)
+        }
     }
 
     /**
@@ -210,12 +231,13 @@ class MessageThreadViewModel(
      * `unread-count` drop, which is why the 私信 badge used to outlive reading the message.
      */
     private fun markRead(ids: List<Long>) {
-        if (ids.isEmpty()) return
+        if (ids.isEmpty() || !currentOwner) return
         notifications.noteRead(NotificationCategory.MESSAGES, ids.size)
         viewModelScope.launch {
+            if (!currentOwner) return@launch
             runCatchingExceptCancellation {
                 repository.markRead(ids)
-                notifications.refreshCounts()
+                if (currentOwner) notifications.refreshCounts()
             }
         }
     }
@@ -237,6 +259,7 @@ class MessageThreadViewModel(
      * in the order they were picked, ahead of the reply.
      */
     fun quote(message: MessageBubble) {
+        if (!canWrite) return
         _uiState.update { state ->
             state.copy(quotes = state.quotes.filterNot { it.id == message.id } + message)
         }
@@ -248,6 +271,8 @@ class MessageThreadViewModel(
     }
 
     fun send() {
+        // The flow mirrors in UiState may be one frame behind a picker or the editor.
+        if (!canWrite || uploads.attachments.value.hasPendingUpload()) return
         val typed = draftState.text.toString().trim()
         if (typed.isEmpty()) return
         val content = _uiState.value.quotes.joinToString(separator = "") { it.content.toQuoteBlock() } + typed
@@ -273,13 +298,36 @@ class MessageThreadViewModel(
 
     fun retry(id: String) {
         val bubble = _uiState.value.messages.firstOrNull { it.id == id } ?: return
-        if (bubble.status != SendStatus.FAILED) return
-        replace(id) { it.copy(status = SendStatus.SENDING) }
-        deliver(bubble)
+        if (canWrite && bubble.isMine && bubble.status == SendStatus.FAILED) {
+            sendAgain(bubble.copy(status = SendStatus.SENDING, failureReason = null))
+        }
+    }
+
+    fun pendingAction(id: String, action: PendingMessageAction) {
+        if (!currentOwner) return
+        val bubble = _uiState.value.messages.firstOrNull { it.id == id } ?: return
+        bubble.handlePendingAction(
+            action,
+            check = { checking ->
+                replace(id) { checking }
+                refresh()
+            },
+            resend = { if (canWrite) sendAgain(it) },
+            clear = {
+                _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == id }) }
+            },
+        )
+    }
+
+    private fun sendAgain(sending: MessageBubble) {
+        // Consume the action synchronously, before launching the POST. A stale tap is now inert.
+        replace(sending.id) { sending }
+        deliver(sending)
     }
 
     private fun deliver(bubble: MessageBubble) {
         viewModelScope.launch {
+            if (!canWrite) return@launch
             runCatchingExceptCancellation {
                 repository.send(
                     uid = _uiState.value.uid,
@@ -297,14 +345,7 @@ class MessageThreadViewModel(
                         ?: it.copy(status = SendStatus.SENT)
                 }
             }.onFailure { throwable ->
-                replace(bubble.id) {
-                    it.copy(
-                        status = SendStatus.FAILED,
-                        // "对方已屏蔽你" is not something retrying will fix, and it is the only way
-                        // the user finds that out — a bare 发送失败 invites tapping 重试 forever.
-                        failureReason = (throwable as? SiteException)?.detail,
-                    )
-                }
+                replace(bubble.id) { it.afterSendFailure(throwable) }
             }
         }
     }
@@ -356,25 +397,6 @@ class MessageThreadViewModel(
     }
 }
 
-enum class SendStatus {
-    SENT,
-    SENDING,
-    FAILED,
-}
-
-data class MessageBubble(
-    val id: String,
-    val isMine: Boolean,
-    val content: String,
-    /** The site records this per message, so an old plain message stays plain. */
-    val isMarkdown: Boolean,
-    val sentAtMillis: Long?,
-    val sentAtText: String?,
-    val status: SendStatus,
-    /** The server's own words for a rejection, when it gave any. */
-    val failureReason: String? = null,
-)
-
 /**
  * One message as a Markdown blockquote, with a blank line after it.
  *
@@ -401,6 +423,7 @@ data class MessageThreadUiState(
     /** The formatting strip's keys and the wrench panel's pool. Defaults until settings arrive. */
     val toolbar: ToolbarLayout = toolbarLayout(emptyList(), EditorActions.Message),
     val nowMillis: Long = 0L,
+    val historyWithheld: Boolean = false,
 ) {
     /**
      * Sending an image that has not finished uploading would send its placeholder.
@@ -408,7 +431,11 @@ data class MessageThreadUiState(
      * The same guard the two composers put on 发布, for the same reason: the Markdown carries a URL
      * the upload has not produced yet, and a message is gone the moment it is sent.
      */
-    val canSend: Boolean
-        get() = hasDraftText &&
-            attachments.none { it.status == UploadStatus.UPLOADING || it.status == UploadStatus.WAITING }
+    val canSend: Boolean get() = allowsReplies && hasDraftText && !attachments.hasPendingUpload()
+
+    val allowsReplies: Boolean
+        get() = !historyWithheld && userName.isNotBlank() && userName != MessageConversation.SYSTEM_NAME && !error.withholdsPrivateHistory()
 }
+
+private fun List<ImageAttachment>.hasPendingUpload(): Boolean =
+    any { it.status == UploadStatus.UPLOADING || it.status == UploadStatus.WAITING }

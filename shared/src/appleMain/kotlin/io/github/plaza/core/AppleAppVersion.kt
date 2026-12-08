@@ -20,5 +20,6 @@ fun readAppVersion(): AppVersion {
         // A string in the plist, a number here — Xcode writes it as text and Android counts with it.
         code = string("CFBundleVersion")?.toLongOrNull() ?: 0L,
         label = string("CFBundleDisplayName") ?: string("CFBundleName") ?: "",
+        personalBuild = PersonalBuildId.fromBundle(string("NodysseyPersonalRun"), string("NodysseySourceCommit")),
     )
 }

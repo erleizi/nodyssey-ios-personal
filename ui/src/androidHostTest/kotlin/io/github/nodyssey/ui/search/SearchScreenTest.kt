@@ -2,7 +2,9 @@ package io.github.nodyssey.ui.search
 
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.paging.LoadState
@@ -148,6 +152,52 @@ class SearchScreenTest {
     }
 
     /** Leaving must not stick the host with a bar nobody is left to bring back. */
+    @Test
+    fun `returning through a temporarily empty search page restores the selected scope and result position`() {
+        var showing by mutableStateOf(true)
+        var waitingForRows by mutableStateOf(false)
+        var term by mutableStateOf("轻量")
+        var opened: Long? = null
+        val loaded = LoadStates(LoadState.NotLoading(false), LoadState.NotLoading(true), LoadState.NotLoading(true))
+        val data = flowOf(PagingData.from((1L..60L).map { result(it) }, sourceLoadStates = loaded))
+        composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            val posts = data.collectAsLazyPagingItems()
+            PlazaTheme {
+                if (showing) {
+                    holder.SaveableStateProvider("search-route") {
+                        SearchScreen(
+                            state = searchedState().copy(submittedQuery = term, postResultsQuery = term, selectedBoard = "tech"),
+                            queryState = key(term) { rememberTextFieldState(term) },
+                            postResults = if (waitingForRows) null else posts,
+                            onSearch = {}, onTargetChange = {}, onHistoryClick = {}, onRemoveHistory = {}, onClearHistory = {},
+                            onPostClick = {
+                                opened = it
+                                showing = false
+                            }, onUserClick = {}, onRetry = {}, onSignIn = {}, onVerify = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNode(resultList).performScrollToIndex(32)
+        composeRule.onNodeWithText("result 33").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(33L, opened) }
+        composeRule.onNodeWithText("result 33").assertDoesNotExist()
+        composeRule.runOnIdle {
+            waitingForRows = true
+            showing = true
+        }
+        composeRule.onNodeWithText("result 33").assertDoesNotExist()
+        composeRule.runOnIdle { waitingForRows = false }
+        composeRule.onNodeWithText("result 33").assertIsDisplayed()
+        composeRule.onNodeWithText("result 1").assertIsNotDisplayed()
+        // A different search doesn't inherit the previous result's scroll offset.
+        composeRule.runOnIdle { term = "新查询" }
+        composeRule.onNodeWithText("result 1").assertIsDisplayed()
+        composeRule.onNodeWithText("result 33").assertIsNotDisplayed()
+    }
+
     @Test
     fun `clearing the query gives the bar back`() {
         val reported = mutableListOf<Boolean>()

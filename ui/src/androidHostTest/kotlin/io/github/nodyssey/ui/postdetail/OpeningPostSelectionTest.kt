@@ -32,6 +32,7 @@ import io.github.nodyssey.model.PostContent
 import io.github.plaza.core.richtext.InlineNode
 import io.github.plaza.core.richtext.RichNode
 import io.github.plaza.designsys.richtext.DismissTextSelectionOnTap
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.PlazaTheme
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
@@ -71,10 +72,11 @@ class OpeningPostSelectionTest {
     )
     private var screen by mutableStateOf(PostDetailUiState(postId = 7, title = "offer", body = body))
 
-    private fun show() {
+    private fun show(ios: Boolean = false) {
         compose.setContent {
             PlazaTheme {
                 CompositionLocalProvider(
+                    LocalIosReadingCards provides ios,
                     LocalTextContextMenuToolbarProvider provides toolbar,
                     LocalTextContextMenuDropdownProvider provides toolbar,
                 ) {
@@ -97,6 +99,7 @@ class OpeningPostSelectionTest {
     }
 
     private fun openPicker() {
+        compose.onNodeWithText("选文带入").assertDoesNotExist()
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("选取原文带入").performScrollTo().performClick()
     }
@@ -121,6 +124,20 @@ class OpeningPostSelectionTest {
         submit.assertIsEnabled()
         compose.runOnIdle { assertTrue(imports.isEmpty()) }
         // This is a physical tap, not a call to the handler with fabricated selected text.
+        submit.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("renewal"), imports) }
+        submit.assertDoesNotExist()
+    }
+
+    @Test
+    fun `tapping the iOS inline picker imports only the selected word after an explicit submit`() {
+        show(ios = true)
+        compose.onNodeWithText("选文带入").performTouchInput { click() }
+        val submit = compose.onNodeWithText(IMPORT)
+        submit.assertIsNotEnabled()
+        compose.onNode(hasText(BODY) and hasAnyAncestor(isDialog()), useUnmergedTree = true).selectWord(BODY, "renewal")
+        submit.assertIsEnabled()
+        compose.runOnIdle { assertTrue(imports.isEmpty()) }
         submit.performTouchInput { click() }
         compose.runOnIdle { assertEquals(listOf("renewal"), imports) }
         submit.assertDoesNotExist()

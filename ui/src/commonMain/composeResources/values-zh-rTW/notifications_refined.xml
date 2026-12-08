@@ -1,0 +1,20 @@
+<resources>
+    <string name="inbox_title">訊息</string>
+    <string name="inbox_recent_notifications">最近通知</string>
+    <string name="inbox_recent_conversations">最近對話</string>
+    <string name="inbox_by_date">依日期分組</string>
+    <string name="inbox_recent_order">依最近排列</string>
+    <string name="inbox_date_groups">日期分組</string>
+    <string name="inbox_mention">%1$s 提到了你</string>
+    <string name="inbox_reply">%1$s 回覆了你</string>
+    <string name="inbox_reply_mention">%1$s 回覆並提到了你</string>
+    <string name="inbox_unread">未讀</string>
+    <string name="inbox_time_details">通知時間</string>
+    <string name="inbox_view_time">查看通知時間：%1$s</string>
+    <string name="inbox_original_time">網站原文：%1$s</string>
+    <string name="inbox_just_now">剛剛</string>
+    <string name="inbox_minutes_ago">%1$d 分鐘前</string>
+    <string name="inbox_hours_ago">%1$d 小時前</string>
+    <string name="inbox_days_ago">%1$d 天前</string>
+    <string name="inbox_short_date">%1$d/%2$d</string>
+</resources>

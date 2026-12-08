@@ -3,11 +3,13 @@ package io.github.nodyssey
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.nodyssey.core.NodeSeekSite
+import io.github.nodyssey.data.MessageConversation
 import io.github.nodyssey.ui.login.WebViewGoal
 import io.github.nodyssey.ui.messages.MessageThreadRoute
 import io.github.nodyssey.ui.messages.MessageThreadViewModel
@@ -22,6 +24,7 @@ import io.github.nodyssey.ui.search.SearchViewModel
 import io.github.nodyssey.ui.settings.UpdateReminderViewModel
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.key as scopeToSession
 
 /**
  * The two tab roots, 搜索 and 通知 — opened from 首页's header — and the conversation
@@ -75,20 +78,26 @@ internal fun EntryProviderScope<NavKey>.tabRootEntries(nav: StackEntryScope) = w
     }
 
     entry<SearchKey> { key ->
-        val viewModel: SearchViewModel =
-            viewModel(factory = SearchViewModel.factory(container, initialQuery = key.query))
-        SearchRoute(
-            viewModel = viewModel,
-            onPostClick = { backStack.add(PostDetailKey(it)) },
-            // A user result now has a screen of its own, so it stays in the app. Finding
-            // yourself in search must open the same self-shaped space 我的 opens.
-            onUserClick = openSpace,
-            onBack = { backStack.removeLastOrNull() },
-            onSignIn = { backStack.add(SignInKey) },
-            onVerify = { backStack.add(WebKey(it, siteTitle, WebViewGoal.CHALLENGE)) },
-            // No `onNavigationBarHiddenChanged`: 搜索 is not a tab root any more, so on a phone the
-            // bar is already gone while it is open and there is nothing for the scroll to hide.
-        )
+        // A generation is the existing conservative access boundary (not a user ID). A new
+        // authenticated context must never be handed the prior results or a private pending write.
+        val session by container.sessionRepository.state.collectAsStateWithLifecycle()
+        val openedIn = rememberSaveable { session.generation }
+        scopeToSession(session.generation) {
+            val viewModel: SearchViewModel =
+                viewModel(key = "search-${session.generation}", factory = SearchViewModel.factory(container, initialQuery = key.query.takeIf { openedIn == session.generation }))
+            SearchRoute(
+                viewModel = viewModel,
+                onPostClick = { backStack.add(PostDetailKey(it)) },
+                // A user result now has a screen of its own, so it stays in the app. Finding
+                // yourself in search must open the same self-shaped space 我的 opens.
+                onUserClick = openSpace,
+                onBack = { backStack.removeLastOrNull() },
+                onSignIn = { backStack.add(SignInKey) },
+                onVerify = { backStack.add(WebKey(it, siteTitle, WebViewGoal.CHALLENGE)) },
+                // No `onNavigationBarHiddenChanged`: 搜索 is not a tab root any more, so on a phone the
+                // bar is already gone while it is open and there is nothing for the scroll to hide.
+            )
+        }
     }
 
     entry<NotificationsKey> {
@@ -120,27 +129,33 @@ internal fun EntryProviderScope<NavKey>.tabRootEntries(nav: StackEntryScope) = w
     }
 
     entry<MessageThreadKey> { key ->
-        val viewModel: MessageThreadViewModel =
-            viewModel(
-                key = "message-${key.uid}",
-                factory =
-                MessageThreadViewModel.factory(container, key.uid, key.userName),
+        // A generation is the existing conservative access boundary (not a user ID). A new
+        // authenticated context must never be handed the prior results or a private pending write.
+        val session by container.sessionRepository.state.collectAsStateWithLifecycle()
+        val openedIn = rememberSaveable { session.generation }
+        scopeToSession(session.generation) {
+            val viewModel: MessageThreadViewModel =
+                viewModel(
+                    key = "message-${key.uid}-${session.generation}",
+                    factory =
+                    MessageThreadViewModel.factory(container, key.uid, key.userName.takeIf { openedIn == session.generation || it == MessageConversation.SYSTEM_NAME }.orEmpty()),
+                )
+            MessageThreadRoute(
+                viewModel = viewModel,
+                showBackButton = !(isListDetailExpanded() && backStack.showsListPane()),
+                onBack = { backStack.removeLastOrNull() },
+                onSignIn = { backStack.add(SignInKey) },
+                onVerify = { url ->
+                    backStack.add(WebKey(url, siteTitle, WebViewGoal.CHALLENGE))
+                },
+                onOpenBrowser = openWebUrl,
+                // Pushed rather than swapped in: on a wide window the space lands in the list
+                // pane and the conversation stays beside it, which is why `paneRoleOf` calls a
+                // space a list wherever it is reached from.
+                onOpenSpace = { openSpace(key.uid) },
+                onLinkClick = openContentUrl,
             )
-        MessageThreadRoute(
-            viewModel = viewModel,
-            showBackButton = !(isListDetailExpanded() && backStack.showsListPane()),
-            onBack = { backStack.removeLastOrNull() },
-            onSignIn = { backStack.add(SignInKey) },
-            onVerify = { url ->
-                backStack.add(WebKey(url, siteTitle, WebViewGoal.CHALLENGE))
-            },
-            onOpenBrowser = openWebUrl,
-            // Pushed rather than swapped in: on a wide window the space lands in the list
-            // pane and the conversation stays beside it, which is why `paneRoleOf` calls a
-            // space a list wherever it is reached from.
-            onOpenSpace = { openSpace(key.uid) },
-            onLinkClick = openContentUrl,
-        )
+        }
     }
 
     entry<ProfileKey> {

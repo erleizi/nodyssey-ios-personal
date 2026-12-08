@@ -3,7 +3,12 @@ package io.github.nodyssey.ui.messages
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -34,7 +39,10 @@ class MessageBubbleActionsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setScreen() {
+    private fun setScreen(
+        myStatus: () -> SendStatus = { SendStatus.SENT },
+        onPendingAction: (String, PendingMessageAction) -> Unit = { _, _ -> },
+    ) {
         composeRule.setContent {
             PlazaTheme {
                 MessageThreadScreen(
@@ -63,7 +71,7 @@ class MessageBubbleActionsTest {
                                 isMarkdown = true,
                                 sentAtMillis = NOW,
                                 sentAtText = null,
-                                status = SendStatus.SENT,
+                                status = myStatus(),
                             ),
                         ),
                     ),
@@ -76,6 +84,7 @@ class MessageBubbleActionsTest {
                     onRetryLoad = {},
                     onSend = {},
                     onRetrySend = {},
+                    onPendingAction = onPendingAction,
                     onQuote = {},
                     onRemoveQuote = {},
                     onPickImages = {},
@@ -108,6 +117,25 @@ class MessageBubbleActionsTest {
         composeRule.onNodeWithText("复制").performClick()
 
         assertEquals("那大概什么时候", clipboardText())
+    }
+
+    @Test
+    fun `checking and cancelling the resend dialog do not submit another message`() {
+        val status = mutableStateOf(SendStatus.UNCONFIRMED)
+        val actions = mutableListOf<Pair<String, PendingMessageAction>>()
+        setScreen(myStatus = { status.value }) { id, action ->
+            actions += id to action
+            if (action == PendingMessageAction.CHECK) status.value = SendStatus.CHECKED
+        }
+
+        composeRule.onNodeWithText("核对会话").performClick()
+        composeRule.onNodeWithText("重新发送").performClick()
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(listOf("2" to PendingMessageAction.CHECK), actions)
+
+        composeRule.onNodeWithText("重新发送").performClick()
+        composeRule.onNode(hasText("重新发送") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("2" to PendingMessageAction.CHECK, "2" to PendingMessageAction.RESEND), actions)
     }
 
     private fun clipboardText(): String? {

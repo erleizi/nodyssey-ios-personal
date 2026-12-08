@@ -1,0 +1,3 @@
+<resources>
+    <string name="search_offline_current_results">刷新失败，仍显示本次搜索已有的结果。</string>
+</resources>

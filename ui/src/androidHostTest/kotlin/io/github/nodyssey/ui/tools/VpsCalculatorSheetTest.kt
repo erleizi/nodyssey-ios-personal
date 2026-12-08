@@ -8,6 +8,7 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -56,6 +58,7 @@ import io.github.plaza.core.net.HttpTransport
 import io.github.plaza.core.net.UploadProgress
 import io.github.plaza.core.richtext.InlineNode
 import io.github.plaza.core.richtext.RichNode
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.PlazaTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -396,6 +399,55 @@ class VpsCalculatorSheetTest {
         composeRule.waitUntil(10_000) {
             referenceQuoteVisible("USD", "7.000000")
         }
+    }
+
+    @Test
+    fun `iOS collapsed fee settings never turn off active broker or lose an odd Push split`() {
+        val repository = testRepository()
+        val day = AppClock { java.time.LocalDate.of(2026, 12, 8).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalIosReadingCards provides true) {
+                PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}, clock = day) }
+            }
+        }
+        composeRule.onNodeWithContentDescription("自动获取参考汇率").performScrollTo().performClick()
+        composeRule.onNodeWithText("手填汇率：1 USD = ? CNY").performScrollTo().performTextReplacement("6.659300")
+        composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextReplacement("60")
+        composeRule.onNodeWithText("三年 · 1095 天").performScrollTo().performClick()
+        composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextReplacement("2029-10-26")
+        composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextReplacement("450")
+        val toggle = composeRule.onNodeWithTag("vps-fee-disclosure")
+        val push = composeRule.onNode(hasText("Push 费用") and hasSetTextAction())
+        push.assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("买家总支出：450.00 CNY").assertExists()
+        composeRule.onNodeWithContentDescription("卖家净实收：450.00 CNY").assertExists()
+        toggle.performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
+        composeRule.onAllNodesWithText("卖家承担")[1].performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        toggle.performScrollTo().performClick()
+        toggle.assertTextContains("中介费 5% · 卖家承担", substring = true)
+        push.assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("卖家净实收：427.50 CNY").assertExists()
+        toggle.performScrollTo().performClick()
+        push.performScrollTo().performTextReplacement("5.01")
+        composeRule.onNodeWithText("结果及出售价币种 CNY（人民币）").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        composeRule.onAllNodesWithText("AA 分摊")[0].performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        toggle.performScrollTo().performClick()
+        toggle.assertTextContains("5.01 CNY · AA 分摊", substring = true)
+        toggle.assertTextContains("中介费 5% · 卖家承担", substring = true)
+        composeRule.onNodeWithContentDescription("买家总支出：452.51 CNY").assertExists()
+        composeRule.onNodeWithContentDescription("卖家净实收：425.00 CNY").assertExists()
+        val text = copyResult()
+        assertTrue(text.contains("| 机器残值 | 384.23 CNY |"))
+        assertTrue(text.contains("AA：买家 2.51／卖家 2.50 CNY"))
+        assertFalse(text.contains("Frankfurter"))
+        toggle.performScrollTo().performClick()
+        push.assertTextContains("5.01")
+        push.performScrollTo().performTextReplacement("x")
+        toggle.performScrollTo().performClick()
+        toggle.assertTextContains("费用输入无效，请展开检查。")
+        composeRule.onNodeWithText("复制计算结果").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("买家总支出：452.51 CNY").assertDoesNotExist()
     }
 
     @Test

@@ -1,8 +1,13 @@
 package io.github.nodyssey.ui.notifications
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -227,9 +232,112 @@ class NotificationsScreenTest {
         val valid = mention(id = "22", threadTitle = "destination").copy(postId = 420L, floor = "3")
         val opened = mutableListOf<ForumNotification>()
         setContent(state(items = listOf(missing, valid)), iosCards = true, onNotificationClick = { opened += it })
-        composeRule.onNodeWithText(sentence("missing")).assertIsNotEnabled().performTouchInput { click() }
-        composeRule.onNodeWithText(sentence("destination")).performTouchInput { click() }
+        composeRule.onNodeWithText("missing").assertIsNotEnabled().performTouchInput { click() }
+        composeRule.onNodeWithText("destination").performTouchInput { click() }
         composeRule.runOnIdle { assertEquals(listOf(valid), opened) }
+    }
+
+    @Test
+    fun `time and date controls never open or mark a post and dismissal restores the row destination`() {
+        val source = "2026-07-26T09:56:03+08:00"
+        val item = mention("54", "Target").copy(postId = 82L, floor = "#13", createdAtText = source)
+        val serverOnly = mention("99", "Unlinked").copy(postId = null, createdAtMillis = null, createdAtText = "just published")
+        val opened = mutableListOf<ForumNotification>()
+        setContent(state(items = listOf(item, serverOnly)), iosCards = true, onNotificationClick = { opened += it })
+        val absolute = io.github.plaza.core.TimeFormat.absolute(checkNotNull(item.createdAtMillis))
+        composeRule.onNodeWithText(absolute).assertDoesNotExist()
+        composeRule.onNodeWithText("今天").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("查看通知时间：26 分钟前").performTouchInput { click() }
+        composeRule.onNodeWithText(absolute).assertIsDisplayed()
+        composeRule.onNodeWithText("站点原文：$source").assertIsDisplayed()
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.onNodeWithText(absolute).assertDoesNotExist()
+        composeRule.onNodeWithText("按日期分组").performClick()
+        composeRule.onNodeWithText("今天").assertIsDisplayed()
+        composeRule.onNodeWithText("按最近排列").performClick()
+        composeRule.onNodeWithText("今天").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("查看通知时间：just published").performTouchInput { click() }
+        composeRule.onNodeWithText("站点原文：just published").assertIsDisplayed()
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.runOnIdle { assertEquals(emptyList<ForumNotification>(), opened) }
+        composeRule.onNodeWithText("Target").performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(listOf(item), opened) }
+    }
+
+    @Test
+    fun `empty inbox retries instead of clearing private messages and only the unread segment can be cleared`() {
+        var inbox by mutableStateOf(state(conversations = listOf(systemConversation()), counts = NotificationCounts(messages = 1)))
+        var retries = 0
+        val clears = mutableListOf<NotificationTab>()
+        composeRule.setContent {
+            InboxFixture(
+                inbox,
+                iosCards = true,
+                onTabChange = { inbox = inbox.copy(selectedTab = it) },
+                onRetry = { retries++ },
+                onMarkAllRead = {
+                    clears += inbox.selectedTab
+                    inbox = inbox.copy(counts = NotificationCounts(), conversations = inbox.conversations.map { it.copy(unreadCount = 0) })
+                },
+            )
+        }
+        composeRule.onNodeWithText("全部已读").assertIsNotEnabled().performTouchInput { click() }
+        composeRule.onNodeWithText("重试").performClick()
+        composeRule.onNodeWithText("私信").performClick()
+        composeRule.onNodeWithText("全部已读").performClick()
+        composeRule.onNodeWithText("全部已读").assertIsNotEnabled().performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(1, retries)
+            assertEquals(listOf(NotificationTab.MESSAGES), clears)
+        }
+    }
+
+    @Test
+    fun `return from a conversation restores its segment and both independent scroll anchors before opening a floor`() {
+        val notes = List(40) { mention("$it", "Post $it").copy(postId = 19L, floor = "#$it") }
+        val chats = List(40) { conversation(it.toLong() + 1, "Peer $it", NOW - it * 60_000L) }
+        var inbox by mutableStateOf(state(items = notes, conversations = chats, counts = NotificationCounts()))
+        var visible by mutableStateOf(true)
+        val opened = mutableListOf<Long>()
+        val posts = mutableListOf<ForumNotification>()
+        composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            if (visible) {
+                holder.SaveableStateProvider("inbox") {
+                    InboxFixture(
+                        inbox,
+                        iosCards = true,
+                        onTabChange = { inbox = inbox.copy(selectedTab = it) },
+                        onNotificationClick = {
+                            posts += it
+                            visible = false
+                        },
+                        onConversationClick = {
+                            opened += it.uid
+                            visible = false
+                        },
+                    )
+                }
+            } else {
+                TextButton(onClick = { visible = true }) { Text("Return to inbox") }
+            }
+        }
+        // Index one in the recent projection is Post 0 (the order control is index zero).
+        composeRule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(22)
+        composeRule.onNodeWithText("Post 21").assertIsDisplayed()
+        composeRule.onNodeWithText("私信").performClick()
+        composeRule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(26)
+        composeRule.onNodeWithText("Peer 24").performTouchInput { click() }
+        composeRule.onNodeWithText("Return to inbox").performClick()
+        composeRule.onNodeWithText("Peer 24").assertIsDisplayed()
+        composeRule.onNodeWithText("通知").performClick()
+        composeRule.onNodeWithText("Post 21").performTouchInput { click() }
+        composeRule.onNodeWithText("Return to inbox").performClick()
+        composeRule.onNodeWithText("Post 21").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(listOf(25L), opened)
+            assertEquals(listOf(notes[21]), posts)
+        }
     }
 
     private fun sentence(threadTitle: String) = "nssk 在帖子 $threadTitle 中@了我"
@@ -242,28 +350,42 @@ class NotificationsScreenTest {
         onNotificationClick: (ForumNotification) -> Unit = {},
     ) {
         composeRule.setContent {
-            PlazaTheme {
-                CompositionLocalProvider(LocalIosReadingCards provides iosCards) {
-                    NotificationsScreen(
-                        state = state,
-                        onSignIn = {},
-                        onVerify = {},
-                        onTabChange = onTabChange,
-                        onBack = onBack,
-                        onRetry = {},
-                        onMarkAllRead = {},
-                        onNotificationClick = onNotificationClick,
-                        onConversationClick = {},
-                        onNewConversation = {},
-                        onNewConversationQueryChange = {},
-                        onNewConversationSearch = {},
-                        onNewConversationDismiss = {},
-                        onRecipientClick = {},
-                        showOneHandTip = false,
-                        onDismissOneHandTip = {},
-                        onOpenSettings = {},
-                    )
-                }
+            InboxFixture(state, iosCards, onTabChange = onTabChange, onBack = onBack, onNotificationClick = onNotificationClick)
+        }
+    }
+
+    @Composable
+    private fun InboxFixture(
+        state: NotificationsUiState,
+        iosCards: Boolean,
+        onTabChange: (NotificationTab) -> Unit = {},
+        onBack: (() -> Unit)? = null,
+        onNotificationClick: (ForumNotification) -> Unit = {},
+        onConversationClick: (MessageConversation) -> Unit = {},
+        onMarkAllRead: () -> Unit = {},
+        onRetry: () -> Unit = {},
+    ) {
+        PlazaTheme {
+            CompositionLocalProvider(LocalIosReadingCards provides iosCards) {
+                NotificationsScreen(
+                    state = state,
+                    onSignIn = {},
+                    onVerify = {},
+                    onTabChange = onTabChange,
+                    onBack = onBack,
+                    onRetry = onRetry,
+                    onMarkAllRead = onMarkAllRead,
+                    onNotificationClick = onNotificationClick,
+                    onConversationClick = onConversationClick,
+                    onNewConversation = {},
+                    onNewConversationQueryChange = {},
+                    onNewConversationSearch = {},
+                    onNewConversationDismiss = {},
+                    onRecipientClick = {},
+                    showOneHandTip = false,
+                    onDismissOneHandTip = {},
+                    onOpenSettings = {},
+                )
             }
         }
     }

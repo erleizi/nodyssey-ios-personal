@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.nodyssey.data.update.AppUpdateRepository
 import io.github.nodyssey.di.AppContainer
 import io.github.plaza.core.AppVersion
+import io.github.plaza.core.PersonalBuildId
 import io.github.plaza.core.crash.CrashReport
 import io.github.plaza.core.crash.CrashReportStore
 import io.github.plaza.core.update.ApkInstaller
@@ -45,6 +46,7 @@ class AboutAppViewModel(
                 appName = appVersion.label,
                 versionName = appVersion.name.ifBlank { "—" },
                 versionCode = appVersion.code,
+                personalBuild = appVersion.personalBuild,
                 update = update,
                 needsInstallPermission = blocked,
                 crashReport = crash,
@@ -57,6 +59,7 @@ class AboutAppViewModel(
                 appName = appVersion.label,
                 versionName = appVersion.name.ifBlank { "—" },
                 versionCode = appVersion.code,
+                personalBuild = appVersion.personalBuild,
             ),
         )
 
@@ -136,4 +139,5 @@ data class AboutAppUiState(
     val needsInstallPermission: Boolean = false,
     /** The last crash, when one is on record — see [CrashReportStore]. Null hides the 导出 rows. */
     val crashReport: CrashReport? = null,
+    val personalBuild: PersonalBuildId? = null,
 )

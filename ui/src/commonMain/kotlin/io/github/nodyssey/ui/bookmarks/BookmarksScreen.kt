@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -38,6 +39,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -392,6 +394,8 @@ private fun BookmarkList(
     onRowOfflineAction: (BookmarkEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Preserve rows through transient empty/sync states, but never reuse an offset for a different filter or query.
+    val listState = key(state.filter.name, state.sort.name, state.query) { rememberLazyListState() }
     val visible = state.visible
     when {
         state.isLoading -> LoadingState(modifier)
@@ -419,6 +423,7 @@ private fun BookmarkList(
 
         else ->
             LazyColumn(
+                state = listState,
                 modifier = modifier.fillMaxSize(),
                 // Room under the last row for whichever thing is floating over it. Both are about
                 // the same height, so one number covers the list in either mode.

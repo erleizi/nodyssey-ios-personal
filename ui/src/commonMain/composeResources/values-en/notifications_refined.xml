@@ -1,0 +1,20 @@
+<resources>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_recent_notifications">Recent notifications</string>
+    <string name="inbox_recent_conversations">Recent chats</string>
+    <string name="inbox_by_date">Group by date</string>
+    <string name="inbox_recent_order">Recent first</string>
+    <string name="inbox_date_groups">By date</string>
+    <string name="inbox_mention">%1$s mentioned you</string>
+    <string name="inbox_reply">%1$s replied to you</string>
+    <string name="inbox_reply_mention">%1$s replied and mentioned you</string>
+    <string name="inbox_unread">Unread</string>
+    <string name="inbox_time_details">Notification time</string>
+    <string name="inbox_view_time">View notification time: %1$s</string>
+    <string name="inbox_original_time">As sent by the site: %1$s</string>
+    <string name="inbox_just_now">Just now</string>
+    <string name="inbox_minutes_ago">%1$dm ago</string>
+    <string name="inbox_hours_ago">%1$dh ago</string>
+    <string name="inbox_days_ago">%1$dd ago</string>
+    <string name="inbox_short_date">%1$d/%2$d</string>
+</resources>

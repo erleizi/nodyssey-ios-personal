@@ -1,0 +1,11 @@
+<resources>
+    <string name="message_delivery_unknown">傳送結果待確認</string>
+    <string name="message_delivery_check">核對對話</string>
+    <string name="message_delivery_checking">正在重新整理對話…</string>
+    <string name="message_delivery_check_failed">無法重新整理對話，訊息並未重新傳送。</string>
+    <string name="message_delivery_checked">對話已更新，請核對上方紀錄。清除待確認項目不會收回已送達的訊息。</string>
+    <string name="message_delivery_resend">重新傳送</string>
+    <string name="message_delivery_resend_warning">上一則訊息可能已經送達。仍要再傳送一次嗎？</string>
+    <string name="message_delivery_clear">清除本機待確認項目</string>
+    <string name="message_delivery_read_only">系統通知是唯讀對話。</string>
+</resources>

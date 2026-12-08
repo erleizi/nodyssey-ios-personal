@@ -81,6 +81,47 @@ class ConversationOrganizationUiTest {
         exercisePinMenu(iosCards = true)
     }
 
+    @Test
+    fun `no match still opens and closes the new message picker without losing the note filter or reading a chat`() {
+        var state by mutableStateOf(
+            NotificationsUiState(
+                isSignedIn = true,
+                selectedTab = NotificationTab.MESSAGES,
+                conversations = listOf(row(7, "ALICE", 2)),
+                userNotes = mapOf(7L to "old contact"),
+            ),
+        )
+        var opened = 0
+        composeRule.setContent {
+            PlazaTheme {
+                CompositionLocalProvider(LocalIosReadingCards provides true) {
+                    ConversationList(
+                        state = state,
+                        onConversationClick = { opened++ },
+                        onNewConversation = { state = state.copy(newConversation = NewConversationState(isVisible = true)) },
+                        onQueryChange = {}, onSearch = {},
+                        onDismiss = { state = state.copy(newConversation = NewConversationState()) },
+                        onRecipientClick = {}, onSignIn = {}, onVerify = {}, bottomInset = 0.dp,
+                        onFilterChange = { state = state.copy(conversationFilter = it) },
+                    )
+                }
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("nobody")
+        composeRule.onNodeWithText("ALICE").assertDoesNotExist()
+        composeRule.onNodeWithText("新建私信").performClick()
+        composeRule.onNodeWithText("搜索用户名").assertIsDisplayed()
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.onNodeWithText("搜索用户名").assertDoesNotExist()
+        composeRule.onNodeWithText("ALICE").assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("old contact")
+        composeRule.onNodeWithText("ALICE").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(0, opened)
+            assertEquals(2, state.conversations.single().unreadCount)
+        }
+    }
+
     private fun exercisePinMenu(iosCards: Boolean) {
         var state by mutableStateOf(
             NotificationsUiState(

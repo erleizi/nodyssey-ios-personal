@@ -1,9 +1,17 @@
 package io.github.nodyssey.ui.bookmarks
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import io.github.nodyssey.data.OfflineFailure
 import io.github.nodyssey.data.OfflineState
 import io.github.nodyssey.data.OfflineUsage
@@ -66,35 +74,72 @@ class BookmarksScreenTest {
         onPostClick: (Long) -> Unit = {},
         onToggleSelection: (Long) -> Unit = {},
     ) {
+        composeRule.setContent { PlazaTheme { Fixture(state, onPostClick, onToggleSelection) } }
+    }
+
+    @Composable
+    private fun Fixture(state: BookmarksUiState, onPostClick: (Long) -> Unit, onToggleSelection: (Long) -> Unit = {}) {
+        BookmarksScreen(
+            state = state,
+            onBack = {},
+            onPostClick = onPostClick,
+            onOpenBrowser = {},
+            onRetry = {},
+            onSignIn = {},
+            onVerify = {},
+            onFilter = {},
+            onSort = {},
+            onSearching = {},
+            onQuery = {},
+            onStartSelection = {},
+            onEnterSelection = {},
+            onToggleSelection = onToggleSelection,
+            onToggleSelectAll = {},
+            onClearSelection = {},
+            onRemoveSelected = {},
+            onRestore = {},
+            onDownloadSelected = {},
+            onDownloadPending = {},
+            onRowOfflineAction = {},
+            onOfflineSettings = {},
+            onClearOffline = {},
+        )
+    }
+
+    @Test
+    fun `return to the same stored bookmark projection keeps the target while a new filter begins at the top`() {
+        val rows = (1L..65L).map { entry(it, "saved $it", if (it % 2 == 0L) OfflineState.Downloaded(64L) else OfflineState.NotDownloaded) }
+        var visible by mutableStateOf(true)
+        var waiting by mutableStateOf(false)
+        var filter by mutableStateOf(BookmarkFilter.ALL)
+        var opened: Long? = null
         composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
             PlazaTheme {
-                BookmarksScreen(
-                    state = state,
-                    onBack = {},
-                    onPostClick = onPostClick,
-                    onOpenBrowser = {},
-                    onRetry = {},
-                    onSignIn = {},
-                    onVerify = {},
-                    onFilter = {},
-                    onSort = {},
-                    onSearching = {},
-                    onQuery = {},
-                    onStartSelection = {},
-                    onEnterSelection = {},
-                    onToggleSelection = onToggleSelection,
-                    onToggleSelectAll = {},
-                    onClearSelection = {},
-                    onRemoveSelected = {},
-                    onRestore = {},
-                    onDownloadSelected = {},
-                    onDownloadPending = {},
-                    onRowOfflineAction = {},
-                    onOfflineSettings = {},
-                    onClearOffline = {},
-                )
+                if (visible) {
+                    holder.SaveableStateProvider("bookmarks-route") {
+                        Fixture(state().copy(entries = if (waiting) emptyList() else rows, isSyncing = waiting, filter = filter), onPostClick = {
+                            opened = it
+                            visible = false
+                        })
+                    }
+                }
             }
         }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey(42L)
+        composeRule.onNodeWithText("saved 42").performClick()
+        composeRule.runOnIdle {
+            assertEquals(42L, opened)
+            waiting = true
+            visible = true
+        }
+        composeRule.onNodeWithText("saved 42").assertDoesNotExist()
+        composeRule.runOnIdle { waiting = false }
+        composeRule.onNodeWithText("saved 42").assertIsDisplayed()
+        composeRule.onNodeWithText("saved 1").assertIsNotDisplayed()
+        composeRule.runOnIdle { filter = BookmarkFilter.DOWNLOADED }
+        composeRule.onNodeWithText("saved 2").assertIsDisplayed()
+        composeRule.onNodeWithText("saved 42").assertIsNotDisplayed()
     }
 
     /**

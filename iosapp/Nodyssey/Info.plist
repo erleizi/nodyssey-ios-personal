@@ -21,6 +21,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NodysseyPersonalRun</key>
+	<string>$(NODYSSEY_PERSONAL_RUN)</string>
+	<key>NodysseySourceCommit</key>
+	<string>$(NODYSSEY_PERSONAL_SHA)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- Compose Multiplatform refuses to start without this: `PlistSanityCheck` throws on launch when

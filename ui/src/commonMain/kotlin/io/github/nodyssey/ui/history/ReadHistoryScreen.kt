@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -145,6 +146,7 @@ fun ReadHistoryScreen(
     /** Injectable so the relative stamps and the day grouping can be asserted without racing the clock. */
     nowMillis: Long = AppClock.System.nowMillis(),
 ) {
+    val historyListState = rememberLazyListState()
     var confirmClear by remember { mutableStateOf(false) }
     var pickingLimit by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -212,7 +214,7 @@ fun ReadHistoryScreen(
         // title heads this list rather than sitting a few hundred dp in from it.
         Box(Modifier.padding(padding).fillMaxSize().readableWidth()) {
             when {
-                state.isLoading -> LoadingState()
+                state.isLoading && state.entries.isEmpty() -> LoadingState()
 
                 state.entries.isEmpty() ->
                     StatusView(
@@ -228,6 +230,7 @@ fun ReadHistoryScreen(
                     val sections = remember(state.entries, nowMillis) { historySections(state.entries, nowMillis) }
                     // Board 8f: one white card per day, spread over the items — see [groupSlice].
                     LazyColumn(
+                        state = historyListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = LayerPageGutter, end = LayerPageGutter, bottom = Spacing.xxl),
                     ) {

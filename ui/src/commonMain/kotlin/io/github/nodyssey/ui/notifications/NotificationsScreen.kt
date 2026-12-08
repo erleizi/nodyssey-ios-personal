@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -41,8 +40,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -74,6 +75,7 @@ import io.github.nodyssey.data.NotificationTab
 import io.github.nodyssey.data.UserSearchResult
 import io.github.nodyssey.ui.common.SignedOutState
 import io.github.nodyssey.ui.common.SiteErrorState
+import io.github.nodyssey.ui.common.TabPager
 import io.github.nodyssey.ui.common.rememberTabPagerState
 import io.github.nodyssey.ui.common.webViewUrl
 import io.github.nodyssey.ui.common.withoutBottom
@@ -85,6 +87,7 @@ import io.github.nodyssey.ui.resources.history_section_earlier
 import io.github.nodyssey.ui.resources.history_section_today
 import io.github.nodyssey.ui.resources.history_section_week
 import io.github.nodyssey.ui.resources.history_section_yesterday
+import io.github.nodyssey.ui.resources.inbox_title
 import io.github.nodyssey.ui.resources.notification_sentence_mention
 import io.github.nodyssey.ui.resources.notification_sentence_reply
 import io.github.nodyssey.ui.resources.notification_sentence_reply_mention
@@ -118,12 +121,8 @@ import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.StatusShapes
 import io.github.plaza.designsys.theme.readableWidth
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.daysUntil
-import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 @Composable
 fun NotificationsRoute(
@@ -280,7 +279,10 @@ fun NotificationsScreen(
     onToggleConversationPin: ((MessageConversation) -> Unit)? = null,
     onToggleRecipientPin: ((UserSearchResult) -> Unit)? = null,
 ) {
-    val appBarState = rememberOneHandAppBarState()
+    val iosCards = LocalIosReadingCards.current
+    val appBarState = rememberOneHandAppBarState(initiallyExpanded = !iosCards)
+    // The accessory becomes accessible at half expansion, as in OneHandTopAppBar.
+    val expandedTitle by remember(appBarState) { derivedStateOf { appBarState.fraction >= 0.5f } }
     // One list state per group rather than one shared: 通知 and 私信 are different lists of different
     // things, and returning to a group ought to return to where it was left.
     val notificationListState = rememberLazyListState()
@@ -334,10 +336,13 @@ fun NotificationsScreen(
             // has never done.
             Column(Modifier.readableWidth()) {
                 OneHandTopAppBar(
-                    title = stringResource(Res.string.tab_notifications),
+                    // The one-hand host owns the moving blank and the window insets. Its compact
+                    // title is start-aligned only; on iOS give its toolbar slot to the centred
+                    // Material bar, keeping the same nested-scroll connection and reach setting.
+                    title = if (iosCards) "" else stringResource(Res.string.tab_notifications),
                     state = appBarState,
                     liftOnScroll = false,
-                    navigationIcon = if (onBack != null) {
+                    navigationIcon = if (!iosCards && onBack != null) {
                         {
                             IconButton(onClick = onBack) {
                                 Icon(
@@ -352,21 +357,27 @@ fun NotificationsScreen(
                     blankAccessory =
                     if (showOneHandTip) {
                         { OneHandTip(onOpenSettings = onOpenSettings, onDismiss = onDismissOneHandTip) }
+                    } else if (iosCards) {
+                        { Text(stringResource(Res.string.inbox_title), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
                     } else {
                         null
                     },
                     actions = {
-                        TextButton(onClick = onMarkAllRead, enabled = state.hasUnread) {
-                            Icon(
-                                PlazaIcons.DoneAll,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize),
-                            )
-                            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                            Text(
-                                stringResource(Res.string.notifications_mark_all_read),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            )
+                        if (iosCards) {
+                            InboxToolbar(onBack, state.hasUnread, onMarkAllRead, showTitle = showOneHandTip || !expandedTitle)
+                        } else {
+                            TextButton(onClick = onMarkAllRead, enabled = state.hasUnread) {
+                                Icon(
+                                    PlazaIcons.DoneAll,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                                )
+                                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                Text(
+                                    stringResource(Res.string.notifications_mark_all_read),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                            }
                         }
                     },
                 )
@@ -381,12 +392,11 @@ fun NotificationsScreen(
                  * header do not show through between the tabs.
                  */
                 Surface(color = layers.page) {
-                    GroupTabs(
-                        tabs = tabs,
-                        currentPage = pagerState.currentPage,
-                        counts = state.counts,
-                        onTabChange = onTabChange,
-                    )
+                    if (iosCards) {
+                        InboxSegments(tabs, pagerState.currentPage, state.counts, onTabChange)
+                    } else {
+                        GroupTabs(tabs, pagerState.currentPage, state.counts, onTabChange)
+                    }
                 }
             }
         },
@@ -409,7 +419,7 @@ fun NotificationsScreen(
                     )
 
                 else ->
-                    HorizontalPager(
+                    TabPager(
                         state = pagerState,
                         key = { index -> tabs[index].name },
                         modifier = Modifier.fillMaxSize(),
@@ -573,7 +583,11 @@ private fun BoxScope.NotificationGroup(
 
         else -> {
             val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
-            val rows = remember(state.items, state.nowMillis) { notificationRows(state.items, state.nowMillis) }
+            var grouped by rememberSaveable { mutableStateOf(false) }
+            val groupByDate = !iosCards || grouped
+            val rows = remember(state.items, state.nowMillis, groupByDate) {
+                notificationRows(state.items, state.nowMillis, groupByDate = groupByDate)
+            }
             // fillMaxSize for the same reason 私信's list has it: a list shorter than the screen
             // leaves the rest of the page dispatching nothing, and the gesture that reopens the
             // one-hand title is a pull on the page.
@@ -589,6 +603,9 @@ private fun BoxScope.NotificationGroup(
                     bottom = Spacing.lg + bottomInset,
                 ),
             ) {
+                if (iosCards) {
+                    item(key = "notification-order") { NotificationOrder(grouped, onToggle = { grouped = !grouped }) }
+                }
                 items(rows, key = NotificationListRow::key) { row ->
                     when (row) {
                         is NotificationListRow.Day -> SectionLabel(
@@ -612,9 +629,6 @@ private fun BoxScope.NotificationGroup(
     }
 }
 
-/** The day headings, newest first — the same four 阅读历史 uses. */
-internal enum class NotificationDay { TODAY, YESTERDAY, WEEK, EARLIER }
-
 private fun NotificationDay.label(): StringResource =
     when (this) {
         NotificationDay.TODAY -> Res.string.history_section_today
@@ -622,58 +636,6 @@ private fun NotificationDay.label(): StringResource =
         NotificationDay.WEEK -> Res.string.history_section_week
         NotificationDay.EARLIER -> Res.string.history_section_earlier
     }
-
-internal sealed interface NotificationListRow {
-    val key: String
-
-    data class Day(val bucket: NotificationDay) : NotificationListRow {
-        override val key get() = "day-${bucket.name}"
-    }
-
-    /** [first] and [last] say which slice of its day's card the row draws; see [GroupedListItem]. */
-    data class Item(
-        val item: ForumNotification,
-        val first: Boolean,
-        val last: Boolean,
-    ) : NotificationListRow {
-        override val key get() = item.id
-    }
-}
-
-/**
- * The interactions under their day headings, one card per day.
- *
- * Calendar days, as 阅读历史 counts them: a reply at 00:30 is 今天's even though it is "22 小时前" by
- * the clock. 5a drew only 今天 and 更早, but with two headings a reply from yesterday and one from last
- * month shared a card, and the list gave no sense of how far back it went. The server's order is kept
- * inside a bucket; a row with no parsable time has no day to be put in, so it goes to 更早 rather than
- * claiming to be new, and one dated in the future (a clock that moved) goes to 今天.
- */
-internal fun notificationRows(
-    items: List<ForumNotification>,
-    nowMillis: Long,
-    zone: TimeZone = TimeZone.currentSystemDefault(),
-): List<NotificationListRow> {
-    val today = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(zone).date
-    return items
-        .groupBy { item ->
-            val day = item.createdAtMillis?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date }
-            when (day?.daysUntil(today)) {
-                null -> NotificationDay.EARLIER
-                1 -> NotificationDay.YESTERDAY
-                in 2..6 -> NotificationDay.WEEK
-                in 7..Int.MAX_VALUE -> NotificationDay.EARLIER
-                else -> NotificationDay.TODAY
-            }
-        }.entries
-        .sortedBy { it.key.ordinal }
-        .flatMap { (bucket, rows) ->
-            listOf(NotificationListRow.Day(bucket)) +
-                rows.mapIndexed { index, item ->
-                    NotificationListRow.Item(item, first = index == 0, last = index == rows.lastIndex)
-                }
-        }
-}
 
 /**
  * One interaction: who, what, where, when — and a dot while it is unread (5a).
@@ -690,16 +652,18 @@ private fun NotificationRow(
     nowMillis: Long,
     onClick: () -> Unit,
 ) {
+    if (LocalIosReadingCards.current) {
+        RefinedNotificationRow(item, nowMillis, onClick)
+        return
+    }
     val sentenceStyle = MaterialTheme.typography.bodySmall
-    val iosCards = LocalIosReadingCards.current
     GroupedListItem(
         first = first,
         last = last,
         enabled = item.postId != null,
         onClick = onClick,
         verticalAlignment = Alignment.Top,
-        standaloneShape = IosReadingCardDefaults.shape.takeIf { iosCards },
-        contentPadding = if (iosCards) IosReadingCardDefaults.contentPadding else NotificationRowPadding,
+        contentPadding = NotificationRowPadding,
         leadingContent = {
             UserAvatar(
                 url = item.avatarUrl,
