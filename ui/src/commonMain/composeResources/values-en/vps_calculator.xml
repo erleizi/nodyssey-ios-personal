@@ -88,4 +88,31 @@
     <string name="vps_summary_rate">Applied rate: 1 %1$s = %2$s %3$s</string>
     <string name="vps_summary_note">Time-proportional value estimate, not a provider refund; premium excludes fees.</string>
     <string name="vps_summary_included">Settlement includes the fees above; other unlisted charges are excluded.</string>
+    <string name="vps_compact_title">VPS remaining value</string>
+    <string name="vps_compact_item">Item</string>
+    <string name="vps_compact_value">Value</string>
+    <string name="vps_compact_renewal">Renewal</string>
+    <string name="vps_compact_today">Calculated on</string>
+    <string name="vps_compact_expiry">Expiry</string>
+    <string name="vps_compact_remaining">Days remaining</string>
+    <string name="vps_compact_days">%1$s / %2$s days (%3$s)</string>
+    <string name="vps_compact_cycle">%1$s days</string>
+    <string name="vps_compact_residual">Remaining value</string>
+    <string name="vps_compact_price">Trade price</string>
+    <string name="vps_compact_premium">Premium (before fees)</string>
+    <string name="vps_compact_discount">Discount (before fees)</string>
+    <string name="vps_compact_par">At par</string>
+    <string name="vps_compact_buyer">Buyer total</string>
+    <string name="vps_compact_seller">Seller net</string>
+    <string name="vps_compact_daily">Buyer cost per day</string>
+    <string name="vps_compact_per_day">%1$s %2$s / day</string>
+    <string name="vps_compact_fees">Extra fees</string>
+    <string name="vps_compact_rate">Reference rate</string>
+    <string name="vps_compact_details">Calculation and rate details</string>
+    <string name="vps_compact_note">Time-proportional estimate, not a provider refund.</string>
+    <string name="vps_compact_split">Split: buyer %1$s / seller %2$s %3$s</string>
+    <string name="vps_compact_manual">Manual</string>
+    <string name="vps_compact_cached">Cached</string>
+    <string name="vps_compact_stale">Stale cache; refresh failed</string>
+    <string name="vps_compact_warning">Warning</string>
 </resources>

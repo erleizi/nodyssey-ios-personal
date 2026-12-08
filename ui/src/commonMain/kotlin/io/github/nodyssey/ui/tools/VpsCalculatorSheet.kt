@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,10 @@ import io.github.nodyssey.ui.resources.vps_broker_value
 import io.github.nodyssey.ui.resources.vps_calculator_privacy
 import io.github.nodyssey.ui.resources.vps_cancel
 import io.github.nodyssey.ui.resources.vps_close
+import io.github.nodyssey.ui.resources.vps_compact_cached
+import io.github.nodyssey.ui.resources.vps_compact_details
+import io.github.nodyssey.ui.resources.vps_compact_manual
+import io.github.nodyssey.ui.resources.vps_compact_stale
 import io.github.nodyssey.ui.resources.vps_copy
 import io.github.nodyssey.ui.resources.vps_currency_aud
 import io.github.nodyssey.ui.resources.vps_currency_cad
@@ -153,6 +158,7 @@ fun VpsCalculatorSheet(
     val rateState by rateViewModel.rate.collectAsStateWithLifecycle()
     val fx = rateState.takeIf { it.base == base && it.target == target }?.result
     val loading = rateState.base == base && rateState.target == target && rateState.loading
+    var showSummaryDetails by rememberSaveable { mutableStateOf(false) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
     val today = Instant.fromEpochMilliseconds(clock.nowMillis()).toLocalDateTime(TimeZone.currentSystemDefault()).date
     val sameCurrency = base == target
@@ -233,6 +239,17 @@ fun VpsCalculatorSheet(
             brokerMode = brokerMode,
             brokerValue = brokerState.text.toString(),
             brokerPayer = brokerPayer,
+            rateSource = if (!automatic) {
+                stringResource(Res.string.vps_compact_manual)
+            } else {
+                val source = fx?.quote?.let { ReferenceExchangeRateRepository.SOURCE + " · " + it.date }.orEmpty()
+                val status = when {
+                    fx?.refreshFailed == true -> stringResource(Res.string.vps_compact_stale)
+                    fx?.fromCache == true -> stringResource(Res.string.vps_compact_cached)
+                    else -> ""
+                }
+                listOf(source, status).filter { it.isNotBlank() }.joinToString(" · ")
+            },
         )
     } else {
         null
@@ -351,14 +368,30 @@ fun VpsCalculatorSheet(
                         Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)
                     } else {
                         Text(summary.title, style = MaterialTheme.typography.titleLarge)
-                        summary.sections.forEach { section ->
-                            Text(section.heading, style = MaterialTheme.typography.titleMedium)
-                            section.lines.forEach { Text(it) }
+                        summary.rows.forEach { row ->
+                            Row(
+                                Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = row.accessibleText },
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(row.label, Modifier.weight(0.38f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(row.value, Modifier.weight(0.62f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (row.emphasized) FontWeight.Bold else FontWeight.Medium)
+                            }
                         }
-                        summary.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        summary.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Text(summary.briefNote, style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = summary.canCopy, onClick = {
                             copy(summary.title, summary.text, copyLabel)
                         }) { Text(copyLabel) }
+                        TextButton(onClick = { showSummaryDetails = !showSummaryDetails }) {
+                            Text(stringResource(Res.string.vps_compact_details))
+                        }
+                        if (showSummaryDetails) {
+                            summary.sections.forEach { section ->
+                                Text(section.heading, style = MaterialTheme.typography.titleSmall)
+                                section.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            }
+                            summary.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
                     }
                 }
             }

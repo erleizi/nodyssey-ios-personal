@@ -88,4 +88,31 @@
     <string name="vps_summary_rate">採用匯率：1 %1$s = %2$s %3$s</string>
     <string name="vps_summary_note">殘值按剩餘時間比例估算，並非商家退款金額；溢價未計手續費。</string>
     <string name="vps_summary_included">實際結算已包含上述費用；其他未列費用另計。</string>
+    <string name="vps_compact_title">VPS 剩餘價值詳情</string>
+    <string name="vps_compact_item">項目</string>
+    <string name="vps_compact_value">數值</string>
+    <string name="vps_compact_renewal">續費金額</string>
+    <string name="vps_compact_today">計算日期</string>
+    <string name="vps_compact_expiry">到期日期</string>
+    <string name="vps_compact_remaining">剩餘天數</string>
+    <string name="vps_compact_days">%1$s 天／%2$s 天（%3$s）</string>
+    <string name="vps_compact_cycle">%1$s 天</string>
+    <string name="vps_compact_residual">機器殘值</string>
+    <string name="vps_compact_price">交易價格</string>
+    <string name="vps_compact_premium">溢價（未計費）</string>
+    <string name="vps_compact_discount">折價（未計費）</string>
+    <string name="vps_compact_par">平價</string>
+    <string name="vps_compact_buyer">買家總支出</string>
+    <string name="vps_compact_seller">賣家淨實收</string>
+    <string name="vps_compact_daily">買家日均成本</string>
+    <string name="vps_compact_per_day">%1$s %2$s／天</string>
+    <string name="vps_compact_fees">額外費用</string>
+    <string name="vps_compact_rate">參考匯率</string>
+    <string name="vps_compact_details">計算說明與匯率詳情</string>
+    <string name="vps_compact_note">時間比例估算，非商家退款價。</string>
+    <string name="vps_compact_split">AA：買家 %1$s／賣家 %2$s %3$s</string>
+    <string name="vps_compact_manual">手填</string>
+    <string name="vps_compact_cached">快取</string>
+    <string name="vps_compact_stale">舊快取，更新失敗</string>
+    <string name="vps_compact_warning">注意</string>
 </resources>
