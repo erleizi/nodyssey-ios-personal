@@ -224,7 +224,9 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
         composeRule.onNodeWithText("选择到期日期").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         try {
-            composeRule.onNodeWithText("18", useUnmergedTree = true).performClick()
+            // Material exposes the complete date on the day button; its numeric child clears semantics.
+            // This exact text comes from the failing runner's unmerged tree (the host locale is English).
+            composeRule.onNodeWithText("Thursday, March 18, 2027", useUnmergedTree = true).performClick()
         } catch (failure: AssertionError) {
             val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true)
             roots.fetchSemanticsNodes().indices.forEach { index -> println(roots[index].printToString()) }
