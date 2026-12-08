@@ -35,6 +35,7 @@ import io.github.nodyssey.ui.resources.about_site
 import io.github.nodyssey.ui.resources.app_name
 import io.github.nodyssey.ui.settings.rememberAppLinkHandlingEnabled
 import io.github.nodyssey.ui.settings.rememberAppLinkSettingsLauncher
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.resolveReducedMotion
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.MainScope
@@ -272,6 +273,7 @@ private class NativeShell(
                         // view model lives exactly as long as its entry is on the stack — see
                         // [flushReleases] — and not as long as UIKit keeps the controller around.
                         LocalViewModelStoreOwner provides owner,
+                        LocalIosReadingCards provides true,
                         // 网络自检 from any screen's network-error state — see [LocalOpenNetworkCheck].
                         LocalOpenNetworkCheck provides { stack.add(NetworkCheckKey) },
                         // 测评对比 from any report card's 对比 (n), onto this page's tab.

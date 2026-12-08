@@ -7,17 +7,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
@@ -41,9 +42,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -124,6 +126,7 @@ import io.github.nodyssey.ui.resources.vps_target_currency
 import io.github.nodyssey.ui.resources.vps_today
 import io.github.plaza.core.AppClock
 import io.github.plaza.designsys.component.rememberClipboardCopy
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -151,35 +154,41 @@ fun VpsCalculatorSheet(
     onMinimize: () -> Unit = {},
     onExpand: () -> Unit = {},
 ) {
-    // Keep the editable buffer (selection and IME composition included) in the same saveable
-    // state used by sign-in/editor fields. Parse snapshots below; never rewrite text per key.
-    val priceState = rememberTextFieldState()
-    val periodState = rememberTextFieldState("365")
-    val expiryState = rememberTextFieldState()
-    var lastEstimatedExpiry by rememberSaveable { mutableStateOf<String?>(null) }
-    val askingState = rememberTextFieldState()
-    var base by rememberSaveable { mutableStateOf("USD") }
-    var target by rememberSaveable { mutableStateOf("CNY") }
+    VpsCalculatorPanel(rememberVpsCalculatorForm(), repository, onDismiss, clock, modifier, minimized, onMinimize, onExpand)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VpsCalculatorPanel(
+    form: VpsCalculatorForm,
+    repository: ReferenceExchangeRateRepository,
+    onDismiss: () -> Unit,
+    clock: AppClock,
+    modifier: Modifier = Modifier,
+    minimized: Boolean,
+    onMinimize: () -> Unit,
+    onExpand: () -> Unit,
+) {
+    val priceState = form.price
+    val periodState = form.period
+    val expiryState = form.expiry
+    var lastEstimatedExpiry by form.lastEstimate
+    val askingState = form.asking
+    var base by form.base
+    var target by form.target
     var automatic by rememberSaveable { mutableStateOf(true) }
-    val manualRateState = rememberTextFieldState()
-    val pushState = rememberTextFieldState("0")
-    val brokerState = rememberTextFieldState("5")
-    var pushInBase by rememberSaveable { mutableStateOf(true) }
+    val manualRateState = form.manualRate
+    val pushState = form.push
+    val brokerState = form.broker
+    var pushInBase by form.pushInBase
     var pushPayer by rememberSaveable { mutableStateOf(VpsTradeSettlement.FeePayer.BUYER) }
     var brokerEnabled by rememberSaveable { mutableStateOf(false) }
-    var brokerMode by rememberSaveable { mutableStateOf(VpsTradeSettlement.BrokerFeeMode.PERCENT) }
+    var brokerMode by form.brokerMode
     var brokerPayer by rememberSaveable { mutableStateOf(VpsTradeSettlement.FeePayer.BUYER) }
     val price = priceState.text.toString()
     val period = periodState.text.toString()
     val expiryText = expiryState.text.toString()
     val expiryIsEstimated = expiryText == lastEstimatedExpiry
-    // Observe edits without rewriting the date buffer, selection or IME composition. A partially
-    // typed date is already manual; never replace it on an unrelated cycle click.
-    LaunchedEffect(expiryState) {
-        snapshotFlow { expiryState.text.toString() }.collect { text ->
-            if (text != lastEstimatedExpiry && text == expiryState.text.toString()) lastEstimatedExpiry = null
-        }
-    }
     val asking = askingState.text.toString()
     val manualRate = manualRateState.text.toString()
     val rateViewModel: VpsCalculatorViewModel = viewModel(factory = VpsCalculatorViewModel.factory(repository))
@@ -287,7 +296,18 @@ fun VpsCalculatorSheet(
     val copyLabel = stringResource(Res.string.vps_copy)
     val automaticRateLabel = stringResource(Res.string.vps_auto_rate)
     val brokerFeeLabel = stringResource(Res.string.vps_broker_enabled)
-    Surface(modifier = modifier, tonalElevation = 3.dp) {
+    val iosCards = LocalIosReadingCards.current
+    val panelShape = when {
+        !iosCards -> RectangleShape
+        minimized -> RoundedCornerShape(50)
+        else -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    }
+    val panelModifier = when {
+        !iosCards -> modifier
+        minimized -> modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        else -> modifier.fillMaxSize()
+    }
+    Surface(modifier = panelModifier, shape = panelShape, tonalElevation = if (iosCards) 0.dp else 3.dp) {
         // Resolve the active content's focus owner; this panel does not create a modal dialog.
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
@@ -304,15 +324,24 @@ fun VpsCalculatorSheet(
             // Outside the bounded scroll area: decimal/third-party keyboards need not have Done.
             // Always available, without reserving an empty keyboard-sized spacer when hidden.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(Res.string.vps_panel_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (iosCards && minimized) {
+                    TextButton(modifier = Modifier.weight(1f), onClick = onExpand) {
+                        Text(stringResource(Res.string.vps_panel_title), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(Res.string.vps_expand))
+                    }
+                } else {
+                    Text(stringResource(Res.string.vps_panel_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                }
                 if (!minimized) {
                     TextButton(onClick = hideKeyboard) { Text(stringResource(Res.string.vps_hide_keyboard)) }
                 }
-                TextButton(onClick = {
-                    hideKeyboard()
-                    pickDate = false
-                    if (minimized) onExpand() else onMinimize()
-                }) { Text(stringResource(if (minimized) Res.string.vps_expand else Res.string.vps_minimize)) }
+                if (!iosCards || !minimized) {
+                    TextButton(onClick = {
+                        hideKeyboard()
+                        pickDate = false
+                        if (minimized) onExpand() else onMinimize()
+                    }) { Text(stringResource(if (minimized) Res.string.vps_expand else Res.string.vps_minimize)) }
+                }
                 TextButton(onClick = {
                     hideKeyboard()
                     onDismiss()
@@ -436,7 +465,7 @@ fun VpsCalculatorSheet(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Text(row.label, Modifier.weight(0.38f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(row.value, Modifier.weight(0.62f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (row.emphasized) FontWeight.Bold else FontWeight.Medium)
+                                Text(row.value, Modifier.weight(0.62f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (row.emphasized) FontWeight.Bold else FontWeight.Medium, textAlign = if (iosCards) TextAlign.End else TextAlign.Start)
                             }
                         }
                         summary.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }

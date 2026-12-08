@@ -3,7 +3,10 @@ package io.github.plaza.designsys.richtext
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.contextmenu.builder.TextContextMenuBuilderScope
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuData
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
@@ -14,9 +17,13 @@ import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -108,11 +115,12 @@ private fun SelectionState.hasSelection(): Boolean = selectedTexts.any { it.isNo
  * calling that instead is the day this collapses into one container.
  */
 @Composable
-internal fun RichSelectionContainer(
+fun RichSelectionContainer(
     modifier: Modifier = Modifier,
+    state: SelectionState = rememberSelectionState(),
+    action: RichSelectionAction? = null,
     content: @Composable () -> Unit,
 ) {
-    val state = rememberSelectionState()
     val registry = LocalTextSelectionRegistry.current
     if (registry != null) {
         DisposableEffect(registry, state) {
@@ -127,11 +135,34 @@ internal fun RichSelectionContainer(
                 platformToolbar?.let { SteadySelectionToolbar(it, state) }
             }
             CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar) {
-                SelectionContainer(state = state, content = content)
+                val actionModifier = if (action == null) {
+                    Modifier
+                } else {
+                    // Builders also run for descendant context menus. A focusable slot must not
+                    // inherit an operation on its parent's (possibly just dismissed) selection.
+                    var ownsFocus by remember(state) { mutableStateOf(false) }
+                    DisposableEffect(state) { onDispose { ownsFocus = false } }
+                    Modifier.onFocusChanged { ownsFocus = it.isFocused }.appendTextContextMenuComponents {
+                        if (ownsFocus && action.accepts(state.selectedTexts)) {
+                            richSelectionItem(action.label) {
+                                if (ownsFocus) {
+                                    action.submit(state.selectedTexts) {
+                                        close()
+                                        state.clear()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                SelectionContainer(state = state, modifier = actionModifier, content = content)
             }
         }
     }
 }
+
+/** Foundation's item extension is deliberately platform-specific (drawable resource vs. Skiko icon). */
+internal expect fun TextContextMenuBuilderScope.richSelectionItem(label: String, onClick: TextContextMenuSession.() -> Unit)
 
 /**
  * Holds the toolbar's last items and position while the selection under it is being cleared.

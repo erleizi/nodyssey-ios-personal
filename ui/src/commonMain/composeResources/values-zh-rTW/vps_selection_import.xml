@@ -1,0 +1,12 @@
+<resources>
+    <string name="vps_import_title">從選取文字帶入計算器</string>
+    <string name="vps_import_intro">請核對要帶入的欄位。未勾選的項目保留原值。</string>
+    <string name="vps_import_empty">這段文字沒有可確定的欄位。可重新選取含明確幣別、週期或到期日的文字。</string>
+    <string name="vps_import_missing">未明確辨識，不變更</string>
+    <string name="vps_import_period">付款週期</string>
+    <string name="vps_import_current">目前：%1$s</string>
+    <string name="vps_import_date_locked">保留已輸入或從日曆選取的日期。</string>
+    <string name="vps_import_fee_locked">現有費用使用這個幣別，不能在此更換。</string>
+    <string name="vps_import_clear_quote">幣別對變更後，原手填匯率將清空。</string>
+    <string name="vps_import_apply">確認填入</string>
+</resources>

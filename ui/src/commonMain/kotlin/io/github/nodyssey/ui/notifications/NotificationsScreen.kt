@@ -110,6 +110,8 @@ import io.github.plaza.designsys.component.TabLabel
 import io.github.plaza.designsys.component.UnderlineTabRow
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.theme.IosReadingCardDefaults
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
@@ -522,10 +524,12 @@ private fun BoxScope.NotificationGroup(
     onToggleConversationPin: ((MessageConversation) -> Unit)?,
     onToggleRecipientPin: ((UserSearchResult) -> Unit)?,
 ) {
+    val iosCards = LocalIosReadingCards.current
+    val statusModifier = if (iosCards) Modifier.padding(bottom = bottomInset) else Modifier
     val isEmpty = state.isEmptyOf(tab)
     val error = state.errors[tab]
     when {
-        state.isLoading && isEmpty -> LoadingState()
+        state.isLoading && isEmpty -> LoadingState(statusModifier)
 
         error != null && isEmpty ->
             SiteErrorState(
@@ -534,6 +538,7 @@ private fun BoxScope.NotificationGroup(
                 onOpenBrowser = { onVerify(error.webViewUrl(NodeSeekSite.BASE_URL)) },
                 onVerify = onVerify,
                 onSignIn = onSignIn,
+                modifier = statusModifier,
             )
 
         // 私信 draws its own empty state, under the 新建私信 button that is the answer to it.
@@ -562,10 +567,12 @@ private fun BoxScope.NotificationGroup(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 iconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = stringResource(Res.string.notifications_empty),
+                modifier = statusModifier,
                 primaryAction = StatusAction(stringResource(Res.string.action_retry), onRetry),
             )
 
         else -> {
+            val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
             val rows = remember(state.items, state.nowMillis) { notificationRows(state.items, state.nowMillis) }
             // fillMaxSize for the same reason 私信's list has it: a list shorter than the screen
             // leaves the rest of the page dispatching nothing, and the gesture that reopens the
@@ -573,10 +580,11 @@ private fun BoxScope.NotificationGroup(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = notificationListState,
+                verticalArrangement = if (iosCards) Arrangement.spacedBy(IosReadingCardDefaults.gap) else Arrangement.Top,
                 contentPadding =
                 PaddingValues(
-                    start = LayerPageGutter,
-                    end = LayerPageGutter,
+                    start = gutter,
+                    end = gutter,
                     top = 2.dp,
                     bottom = Spacing.lg + bottomInset,
                 ),
@@ -683,13 +691,15 @@ private fun NotificationRow(
     onClick: () -> Unit,
 ) {
     val sentenceStyle = MaterialTheme.typography.bodySmall
+    val iosCards = LocalIosReadingCards.current
     GroupedListItem(
         first = first,
         last = last,
         enabled = item.postId != null,
         onClick = onClick,
         verticalAlignment = Alignment.Top,
-        contentPadding = NotificationRowPadding,
+        standaloneShape = IosReadingCardDefaults.shape.takeIf { iosCards },
+        contentPadding = if (iosCards) IosReadingCardDefaults.contentPadding else NotificationRowPadding,
         leadingContent = {
             UserAvatar(
                 url = item.avatarUrl,

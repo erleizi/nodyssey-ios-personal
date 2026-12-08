@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -135,6 +137,7 @@ import io.github.nodyssey.ui.resources.profile_tile_topics
 import io.github.nodyssey.ui.resources.profile_tools
 import io.github.nodyssey.ui.resources.settings_title
 import io.github.nodyssey.ui.resources.thread_comment_bookmarks
+import io.github.plaza.designsys.component.IosReadingActionCard
 import io.github.plaza.designsys.component.LayerCard
 import io.github.plaza.designsys.component.LayerCardGap
 import io.github.plaza.designsys.component.LayerPageGutter
@@ -145,6 +148,8 @@ import io.github.plaza.designsys.component.SectionLabel
 import io.github.plaza.designsys.component.TonalTile
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.theme.ControlShape
+import io.github.plaza.designsys.theme.IosReadingCardDefaults
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
@@ -306,6 +311,10 @@ fun ProfileScreen(
             return@Scaffold
         }
 
+        val iosCards = LocalIosReadingCards.current
+        val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
+        // Save on the page, not on a recycled lazy item: More may be offscreen at save time.
+        var moreExpanded by rememberSaveable { mutableStateOf(false) }
         LazyColumn(
             modifier =
             Modifier
@@ -315,11 +324,11 @@ fun ProfileScreen(
                 .readableWidth(),
             contentPadding =
             PaddingValues(
-                start = LayerPageGutter,
-                end = LayerPageGutter,
+                start = gutter,
+                end = gutter,
                 bottom = Spacing.lg + padding.calculateBottomPadding(),
             ),
-            verticalArrangement = Arrangement.spacedBy(LayerCardGap),
+            verticalArrangement = Arrangement.spacedBy(if (iosCards) IosReadingCardDefaults.gap else LayerCardGap),
         ) {
             item(key = "account") {
                 AccountCard(
@@ -334,12 +343,17 @@ fun ProfileScreen(
                 AttendanceBanner(state, onAttendance, onAttendanceBoard)
             }
             profileSections(destinations).forEach { section ->
-                item(key = section.title.key) {
-                    if (section.collapsedByDefault) {
-                        CollapsibleProfileCard(section)
-                    } else {
-                        ProfileGridCard(section.tiles)
+                when {
+                    section.collapsedByDefault -> item(key = section.title.key) {
+                        CollapsibleProfileCard(section, expanded = moreExpanded, onToggle = { moreExpanded = !moreExpanded })
                     }
+
+                    iosCards -> {
+                        item(key = section.title.key) { SectionLabel(stringResource(section.title)) }
+                        readingActions(section.tiles)
+                    }
+
+                    else -> item(key = section.title.key) { ProfileGridCard(section.tiles) }
                 }
             }
         }
@@ -685,6 +699,13 @@ private fun profileSections(destinations: ProfileDestinations): List<ProfileSect
         ),
     )
 
+/** One lazy item per destination, so a density change never changes its identity or its action. */
+private fun LazyListScope.readingActions(tiles: List<ProfileTile>) {
+    items(tiles, key = { it.label.key }) { tile ->
+        IosReadingActionCard(label = stringResource(tile.label), icon = tile.icon, onClick = tile.onClick)
+    }
+}
+
 private const val PROFILE_GRID_COLUMNS = 4
 
 /**
@@ -708,13 +729,16 @@ private fun ProfileGridCard(tiles: List<ProfileTile>) {
 }
 
 @Composable
-private fun CollapsibleProfileCard(section: ProfileSection) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+private fun CollapsibleProfileCard(
+    section: ProfileSection,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     val description =
         stringResource(if (expanded) Res.string.profile_more_expanded else Res.string.profile_more_collapsed)
     LayerCard(contentPadding = PaddingValues(Spacing.xs), verticalArrangement = Arrangement.Top) {
         TextButton(
-            onClick = { expanded = !expanded },
+            onClick = onToggle,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { stateDescription = description },
         ) {
             Text(stringResource(section.title), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
@@ -777,10 +801,25 @@ private fun SignedOutProfile(
     destinations: ProfileDestinations,
     modifier: Modifier = Modifier,
 ) {
+    val iosCards = LocalIosReadingCards.current
+    val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
+    val guestTiles =
+        listOf(
+            ProfileTile(Res.string.profile_tile_award, PlazaIcons.MenuBook, destinations.award),
+            ProfileTile(Res.string.profile_tile_ruling, PlazaIcons.Gavel, destinations.ruling),
+            ProfileTile(Res.string.profile_tile_lucky, PlazaIcons.Casino, destinations.lucky),
+            ProfileTile(
+                Res.string.profile_tile_providers,
+                Icons.Default.ShoppingCart,
+                destinations.providers,
+            ),
+            ProfileTile(Res.string.profile_tools, PlazaIcons.DashboardCustomize, destinations.tools),
+            ProfileTile(Res.string.thread_comment_bookmarks, PlazaIcons.Bookmark, destinations.commentBookmarks),
+        )
     LazyColumn(
         modifier = modifier.fillMaxSize().readableWidth(),
-        contentPadding = PaddingValues(start = LayerPageGutter, end = LayerPageGutter, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (iosCards) IosReadingCardDefaults.gap else 12.dp),
     ) {
         item(key = "welcome") {
             LayerCard(
@@ -841,26 +880,16 @@ private fun SignedOutProfile(
                 )
             }
         }
-        item(key = "guest-tools") {
-            Column {
-                SectionLabel(stringResource(Res.string.profile_guest_section))
-                Spacer(Modifier.height(8.dp))
-                // The four tools 9f draws, then 社区工具 itself: that page also holds 友站, 关于社区 and
-                // 邀请好友, which a guest used to reach through it and still should.
-                ProfileGridCard(
-                    listOf(
-                        ProfileTile(Res.string.profile_tile_award, PlazaIcons.MenuBook, destinations.award),
-                        ProfileTile(Res.string.profile_tile_ruling, PlazaIcons.Gavel, destinations.ruling),
-                        ProfileTile(Res.string.profile_tile_lucky, PlazaIcons.Casino, destinations.lucky),
-                        ProfileTile(
-                            Res.string.profile_tile_providers,
-                            Icons.Default.ShoppingCart,
-                            destinations.providers,
-                        ),
-                        ProfileTile(Res.string.profile_tools, PlazaIcons.DashboardCustomize, destinations.tools),
-                        ProfileTile(Res.string.thread_comment_bookmarks, PlazaIcons.Bookmark, destinations.commentBookmarks),
-                    ),
-                )
+        if (iosCards) {
+            item(key = "guest-tools") { SectionLabel(stringResource(Res.string.profile_guest_section)) }
+            readingActions(guestTiles)
+        } else {
+            item(key = "guest-tools") {
+                Column {
+                    SectionLabel(stringResource(Res.string.profile_guest_section))
+                    Spacer(Modifier.height(8.dp))
+                    ProfileGridCard(guestTiles)
+                }
             }
         }
     }

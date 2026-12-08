@@ -1,10 +1,13 @@
 package io.github.nodyssey.ui.notifications
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
@@ -24,6 +27,7 @@ import io.github.nodyssey.data.NotificationCounts
 import io.github.nodyssey.data.NotificationSource
 import io.github.nodyssey.data.NotificationTab
 import io.github.nodyssey.data.contentPreview
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.PlazaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -217,34 +221,49 @@ class NotificationsScreenTest {
         assertTrue("the title should fold away on the way up", tabsTop() < expanded)
     }
 
+    @Test
+    fun `a disabled iOS notification cannot consume an open action and its enabled neighbour opens the right thread`() {
+        val missing = mention(id = "11", threadTitle = "missing").copy(postId = null)
+        val valid = mention(id = "22", threadTitle = "destination").copy(postId = 420L, floor = "3")
+        val opened = mutableListOf<ForumNotification>()
+        setContent(state(items = listOf(missing, valid)), iosCards = true, onNotificationClick = { opened += it })
+        composeRule.onNodeWithText(sentence("missing")).assertIsNotEnabled().performTouchInput { click() }
+        composeRule.onNodeWithText(sentence("destination")).performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(listOf(valid), opened) }
+    }
+
     private fun sentence(threadTitle: String) = "nssk 在帖子 $threadTitle 中@了我"
 
     private fun setContent(
         state: NotificationsUiState,
         onTabChange: (NotificationTab) -> Unit = {},
         onBack: (() -> Unit)? = null,
+        iosCards: Boolean = false,
+        onNotificationClick: (ForumNotification) -> Unit = {},
     ) {
         composeRule.setContent {
             PlazaTheme {
-                NotificationsScreen(
-                    state = state,
-                    onSignIn = {},
-                    onVerify = {},
-                    onTabChange = onTabChange,
-                    onBack = onBack,
-                    onRetry = {},
-                    onMarkAllRead = {},
-                    onNotificationClick = {},
-                    onConversationClick = {},
-                    onNewConversation = {},
-                    onNewConversationQueryChange = {},
-                    onNewConversationSearch = {},
-                    onNewConversationDismiss = {},
-                    onRecipientClick = {},
-                    showOneHandTip = false,
-                    onDismissOneHandTip = {},
-                    onOpenSettings = {},
-                )
+                CompositionLocalProvider(LocalIosReadingCards provides iosCards) {
+                    NotificationsScreen(
+                        state = state,
+                        onSignIn = {},
+                        onVerify = {},
+                        onTabChange = onTabChange,
+                        onBack = onBack,
+                        onRetry = {},
+                        onMarkAllRead = {},
+                        onNotificationClick = onNotificationClick,
+                        onConversationClick = {},
+                        onNewConversation = {},
+                        onNewConversationQueryChange = {},
+                        onNewConversationSearch = {},
+                        onNewConversationDismiss = {},
+                        onRecipientClick = {},
+                        showOneHandTip = false,
+                        onDismissOneHandTip = {},
+                        onOpenSettings = {},
+                    )
+                }
             }
         }
     }

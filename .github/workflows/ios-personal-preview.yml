@@ -57,6 +57,7 @@ jobs:
           ./gradlew :designsys:jvmTest
           --tests '*ReadingPreferencesTest'
           --tests '*RichContentGroupsTest'
+          --tests '*RichSelectionActionTest'
           --tests '*ImageCacheOnlyRequestTest'
           --tests '*WifiOnlyImagePolicyTest'
 
@@ -105,6 +106,8 @@ jobs:
           --tests '*PostPreviewInteractionTest'
           --tests '*VpsCalculatorViewModelTest'
           --tests '*VpsCalculatorSheetTest'
+          --tests '*VpsSelectionImportUiTest'
+          --tests '*OpeningPostSelectionTest'
 
       - name: Build unsigned release archive
         shell: bash

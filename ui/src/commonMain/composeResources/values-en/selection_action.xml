@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="post_select_for_vps">Select passage for calculator</string>
+    <string name="post_selection_to_vps">Use in VPS calculator</string>
+    <string name="post_selection_for_vps_hint">Touch and hold the post, then drag the handles to select up to %1$d characters.</string>
+    <string name="post_selection_for_vps_too_long">This selection exceeds %1$d characters. Select a shorter passage to continue.</string>
+</resources>

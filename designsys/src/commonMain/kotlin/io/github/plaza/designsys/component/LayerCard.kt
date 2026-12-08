@@ -56,12 +56,13 @@ fun LayerCard(
     shape: Shape = LayerCardShape,
     contentPadding: PaddingValues = LayerCardPadding,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    castShadow: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val layers = LocalPlazaLayers.current
     val colors = CardDefaults.cardColors(containerColor = layers.card)
     val border = layers.cardBorderStroke
-    val shadowed = modifier.cardShadow(shape, layers.shadows)
+    val shadowed = modifier.cardShadow(shape, layers.shadows && castShadow)
     val body: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth().padding(contentPadding),

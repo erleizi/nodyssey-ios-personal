@@ -1,11 +1,16 @@
 package io.github.nodyssey.ui.profile
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.PlazaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -63,6 +68,36 @@ class PersonalProfileMenuTest {
         composeRule.onNodeWithText("主题外观").performScrollTo().assertIsDisplayed()
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithText("主题外观").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `separate iOS reading actions keep their own destinations and an offscreen more menu restores expanded`() {
+        val visited = mutableListOf<String>()
+        val destinations = ProfileDestinations(
+            collections = { visited += "posts" },
+            commentBookmarks = { visited += "comments" },
+            themeSettings = { visited += "theme" },
+        )
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            CompositionLocalProvider(LocalIosReadingCards provides true) { Content(destinations) }
+        }
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        fun visit(label: String) {
+            list.performScrollToNode(hasText(label))
+            composeRule.onNodeWithText(label).performScrollTo().performClick()
+        }
+        visit("收藏")
+        visit("评论收藏")
+        visit("更多功能")
+        visit("主题外观")
+        // Recycle the more card, then restore the whole screen with the expander offscreen.
+        visit("评论收藏")
+        restoration.emulateSavedInstanceStateRestore()
+        visit("主题外观")
+        visit("更多功能")
+        composeRule.onNodeWithText("主题外观").assertDoesNotExist()
+        assertEquals(listOf("posts", "comments", "theme", "comments", "theme"), visited)
     }
 
     private fun showProfile(destinations: ProfileDestinations) {

@@ -1,0 +1,12 @@
+<resources>
+    <string name="vps_import_title">从选文带入计算器</string>
+    <string name="vps_import_intro">请核对要带入的字段。没有勾选的项目保持原值。</string>
+    <string name="vps_import_empty">这段选文没有可确定的字段。可重新选取含明确币种、周期或到期日的文字。</string>
+    <string name="vps_import_missing">未明确识别，不更改</string>
+    <string name="vps_import_period">付款周期</string>
+    <string name="vps_import_current">当前：%1$s</string>
+    <string name="vps_import_date_locked">保留已输入或从日历选定的日期。</string>
+    <string name="vps_import_fee_locked">现有费用使用这个币种，不能在这里更换。</string>
+    <string name="vps_import_clear_quote">币种对变更后，原手填汇率将清空。</string>
+    <string name="vps_import_apply">确认填入</string>
+</resources>

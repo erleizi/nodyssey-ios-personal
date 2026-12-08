@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
@@ -107,6 +108,7 @@ import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.data.CommentBookmark
 import io.github.nodyssey.data.FreeChickenLegs
 import io.github.nodyssey.data.composer.PostEditTarget
+import io.github.nodyssey.data.tools.VpsSelectionParser
 import io.github.nodyssey.model.PostContent
 import io.github.nodyssey.model.PostReactions
 import io.github.nodyssey.model.ReactionAction
@@ -191,6 +193,8 @@ import io.github.nodyssey.ui.resources.post_reaction_like
 import io.github.nodyssey.ui.resources.post_reaction_spent
 import io.github.nodyssey.ui.resources.post_reply_action
 import io.github.nodyssey.ui.resources.post_reply_to
+import io.github.nodyssey.ui.resources.post_select_for_vps
+import io.github.nodyssey.ui.resources.post_selection_to_vps
 import io.github.nodyssey.ui.resources.post_share_image
 import io.github.nodyssey.ui.resources.post_share_image_failed
 import io.github.nodyssey.ui.resources.post_share_image_generating
@@ -226,6 +230,7 @@ import io.github.plaza.designsys.component.AvatarShape
 import io.github.plaza.designsys.component.BadgeChip
 import io.github.plaza.designsys.component.BadgeTone
 import io.github.plaza.designsys.component.GroupedListItem
+import io.github.plaza.designsys.component.IosReadingActionCard
 import io.github.plaza.designsys.component.LayerCard
 import io.github.plaza.designsys.component.LayerCardRadius
 import io.github.plaza.designsys.component.LayerPageGutter
@@ -242,7 +247,10 @@ import io.github.plaza.designsys.component.TonalTile
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.rememberClipboardCopy
 import io.github.plaza.designsys.richtext.RichContentGroup
+import io.github.plaza.designsys.richtext.RichSelectionAction
 import io.github.plaza.designsys.richtext.planRichContentGroups
+import io.github.plaza.designsys.theme.IosReadingCardDefaults
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.LocalReducedMotion
 import io.github.plaza.designsys.theme.PlazaTheme
@@ -287,6 +295,7 @@ fun PostDetailRoute(
     shareImage: (suspend (ImageBitmap, String?) -> Boolean)? = null,
     onOpenCommentBookmark: ((CommentBookmark) -> Unit)? = null,
     onCalculateVps: (() -> Unit)? = null,
+    onVpsSelection: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val replyState by replyViewModel.uiState.collectAsStateWithLifecycle()
@@ -340,6 +349,7 @@ fun PostDetailRoute(
         onCommentBookmarkFailureShown = viewModel::onCommentBookmarkFailureShown,
         onOpenCommentBookmark = onOpenCommentBookmark,
         onCalculateVps = onCalculateVps,
+        onVpsSelection = onVpsSelection,
         modifier = modifier,
     )
 
@@ -450,8 +460,18 @@ fun PostDetailScreen(
     onCommentBookmarkFailureShown: () -> Unit = {},
     onOpenCommentBookmark: ((CommentBookmark) -> Unit)? = null,
     onCalculateVps: (() -> Unit)? = null,
+    onVpsSelection: ((String) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
+    val body = state.body
+    var revealedHere by rememberSaveable(state.postId, body?.commentId) { mutableStateOf(false) }
+    val bodyBlocked = body != null && body.isBlocked && !state.showBlockedContent && !revealedHere
+    var fullSelection by rememberSaveable(state.postId, body?.commentId) { mutableStateOf(false) }
+    val selectionAction = if (onVpsSelection != null && !bodyBlocked && !body?.nodes.isNullOrEmpty()) {
+        RichSelectionAction(stringResource(Res.string.post_selection_to_vps), VpsSelectionParser.MAX_SELECTION_LENGTH, onVpsSelection)
+    } else {
+        null
+    }
     val bodyGroups = remember(state.body?.nodes) { planRichContentGroups(state.body?.nodes.orEmpty()) }
     var onlyOriginalPoster by rememberSaveable(state.postId) { mutableStateOf(false) }
     val commentIndices = remember(state.comments, state.body?.authorUid, onlyOriginalPoster) {
@@ -786,6 +806,7 @@ fun PostDetailScreen(
                 onToggleOriginalPoster = ::toggleOriginalPoster,
                 onCommentBookmarks = if (state.commentBookmarksAvailable) ({ showCommentBookmarks = true }) else null,
                 onCalculateVps = onCalculateVps,
+                onSelectOriginal = selectionAction?.let { { fullSelection = true } },
             )
         },
     ) { padding ->
@@ -871,6 +892,11 @@ fun PostDetailScreen(
                                 ThreadList(
                                     state = state,
                                     bodyGroups = bodyGroups,
+                                    bodyBlocked = bodyBlocked,
+                                    onRevealBody = { revealedHere = true },
+                                    fullSelection = fullSelection,
+                                    onFullSelection = { fullSelection = it },
+                                    selectionAction = selectionAction,
                                     listState = listState,
                                     bottomRoom = bottomActionsHeight,
                                     onOpenOriginalPost = openOriginalPost,
@@ -1207,6 +1233,7 @@ private fun DetailTopBar(
     onToggleOriginalPoster: () -> Unit = {},
     onCommentBookmarks: (() -> Unit)? = null,
     onCalculateVps: (() -> Unit)? = null,
+    onSelectOriginal: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val shareText = rememberShareText()
@@ -1264,65 +1291,41 @@ private fun DetailTopBar(
                         modifier = Modifier.size(TopBarIconSize),
                     )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    // The menu twin of pull-to-refresh, for the reader who is thirty floors down and
-                    // not about to scroll back up to pull.
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.action_refresh)) },
-                        onClick = {
-                            menuOpen = false
-                            onRefresh()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.action_copy_link)) },
-                        onClick = {
-                            copy("post", postUrl, linkCopied)
-                            menuOpen = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(shareLabel) },
-                        onClick = {
-                            menuOpen = false
-                            shareText("$title\n$postUrl", shareLabel)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster)) },
-                        onClick = {
-                            menuOpen = false
-                            onToggleOriginalPoster()
-                        },
-                    )
+                val ios = LocalIosReadingCards.current
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    modifier = if (ios) Modifier.width(288.dp) else Modifier,
+                    shape = if (ios) IosReadingCardDefaults.shape else MenuDefaults.shape,
+                    containerColor = if (ios) LocalPlazaLayers.current.page else MenuDefaults.containerColor,
+                ) {
+                    fun runTool(action: () -> Unit) {
+                        menuOpen = false
+                        action()
+                    }
+                    DetailToolItem(stringResource(Res.string.action_refresh), PlazaIcons.Sync) { runTool(onRefresh) }
+                    DetailToolItem(stringResource(Res.string.action_copy_link), PlazaIcons.Link) {
+                        runTool { copy("post", postUrl, linkCopied) }
+                    }
+                    DetailToolItem(shareLabel, PlazaIcons.OpenInNew) { runTool { shareText("$title\n$postUrl", shareLabel) } }
+                    DetailToolItem(
+                        stringResource(if (onlyOriginalPoster) Res.string.thread_show_all_loaded else Res.string.thread_only_original_poster),
+                        PlazaIcons.PersonSearch,
+                    ) { runTool(onToggleOriginalPoster) }
                     onCommentBookmarks?.let { open ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.thread_comment_bookmarks)) },
-                            onClick = {
-                                menuOpen = false
-                                open()
-                            },
-                        )
+                        DetailToolItem(stringResource(Res.string.thread_comment_bookmarks), PlazaIcons.Bookmark) { runTool(open) }
                     }
                     onCalculateVps?.let { calculate ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.vps_calculator_title)) },
-                            onClick = {
-                                menuOpen = false
-                                calculate()
-                            },
-                        )
+                        DetailToolItem(stringResource(Res.string.vps_calculator_title), PlazaIcons.Wallet) { runTool(calculate) }
+                    }
+                    onSelectOriginal?.let { select ->
+                        DetailToolItem(stringResource(Res.string.post_select_for_vps), PlazaIcons.Article) { runTool(select) }
                     }
                     tracked?.let { on ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(stringResource(if (on) Res.string.post_untrack_thread else Res.string.post_track_thread))
-                            },
-                            onClick = {
-                                menuOpen = false
-                                onToggleTrack()
-                            },
-                        )
+                        DetailToolItem(
+                            stringResource(if (on) Res.string.post_untrack_thread else Res.string.post_track_thread),
+                            PlazaIcons.Visibility,
+                        ) { runTool(onToggleTrack) }
                     }
                 }
             }
@@ -1337,6 +1340,21 @@ private fun DetailTopBar(
         // has scrolled away, one line of it. The buttons keep their 48dp targets.
         expandedHeight = TopBarHeight,
     )
+}
+
+@Composable
+private fun DetailToolItem(label: String, icon: ImageVector, onClick: () -> Unit) {
+    if (LocalIosReadingCards.current) {
+        IosReadingActionCard(
+            label = label,
+            icon = icon,
+            onClick = onClick,
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            trailingContent = {},
+        )
+    } else {
+        DropdownMenuItem(text = { Text(label) }, onClick = onClick)
+    }
 }
 
 private val TopBarHeight = 48.dp
@@ -1368,6 +1386,11 @@ private val ThreadBottomBarRoom =
 private fun ThreadList(
     state: PostDetailUiState,
     bodyGroups: List<RichContentGroup>,
+    bodyBlocked: Boolean,
+    onRevealBody: () -> Unit,
+    fullSelection: Boolean,
+    onFullSelection: (Boolean) -> Unit,
+    selectionAction: RichSelectionAction?,
     listState: LazyListState,
     /** What the floating controls measured to — see the property that holds it in [PostDetailScreen]. */
     bottomRoom: Dp,
@@ -1411,21 +1434,19 @@ private fun ThreadList(
                 )
             }
         }
-    var revealedHere by rememberSaveable(state.postId, body?.commentId) { mutableStateOf(false) }
-    val blocked = body != null && body.isBlocked && !state.showBlockedContent && !revealedHere
-    var fullSelection by rememberSaveable(state.postId) { mutableStateOf(false) }
-    if (fullSelection && body != null && !blocked) {
+    if (fullSelection && body != null && !bodyBlocked) {
         FullPostSelectionDialog(
             body = body,
-            onDismiss = { fullSelection = false },
+            onDismiss = { onFullSelection(false) },
             onLinkClick = onOpenBrowser,
             onImageClick = onImageClick,
             onJumpToFloor = {
-                fullSelection = false
+                onFullSelection(false)
                 onJumpToFloor(it)
             },
             voteContent = voteContent,
             stardustContent = stardustContent,
+            selectionAction = selectionAction,
         )
     }
     LazyColumn(
@@ -1461,11 +1482,11 @@ private fun ThreadList(
                 postId = state.postId,
                 authorLevel = state.authorLevel,
                 authorJoinedDays = state.authorJoinedDays,
-                showBlockedContent = state.showBlockedContent,
-                revealedHere = revealedHere,
-                onReveal = { revealedHere = true },
+                blocked = bodyBlocked,
+                onReveal = onRevealBody,
                 segmented = bodyGroups.isNotEmpty(),
-                onFullSelection = { fullSelection = true },
+                onFullSelection = { onFullSelection(true) },
+                selectionAction = selectionAction,
                 onOpenBrowser = onOpenBrowser,
                 onImageClick = onImageClick,
                 onJumpToFloor = onJumpToFloor,
@@ -1488,7 +1509,7 @@ private fun ThreadList(
         // retain empty slots so floor/page anchors do not depend on a local reveal gesture.
         bodyGroups.forEach { group ->
             item(key = "body-block-${group.startIndex}", contentType = "body-block") {
-                if (body != null && !blocked) {
+                if (body != null && !bodyBlocked) {
                     Column(
                         Modifier.fillMaxWidth().background(LocalPlazaLayers.current.card)
                             .padding(horizontal = 14.dp)
@@ -1496,7 +1517,8 @@ private fun ThreadList(
                     ) {
                         ReportOriginFloor(body.floor) {
                             ImageActionsFrom(body.authorName, body.floor) {
-                                PostRichContent(
+                                OpeningPostRichContent(
+                                    action = selectionAction,
                                     nodes = body.nodes.subList(group.startIndex, group.endIndex),
                                     precedingNode = body.nodes.getOrNull(group.startIndex - 1),
                                     onLinkClick = onOpenBrowser,
@@ -1514,7 +1536,7 @@ private fun ThreadList(
         }
         if (bodyGroups.isNotEmpty()) {
             item(key = "body-footer", contentType = "body-footer") {
-                if (body != null && !blocked) {
+                if (body != null && !bodyBlocked) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .background(
@@ -1870,10 +1892,10 @@ private fun ThreadOpeningPost(
     postId: Long,
     authorLevel: Int?,
     authorJoinedDays: Int?,
-    showBlockedContent: Boolean,
-    revealedHere: Boolean,
+    blocked: Boolean,
     onReveal: () -> Unit,
     segmented: Boolean,
+    selectionAction: RichSelectionAction?,
     onFullSelection: () -> Unit,
     onOpenBrowser: (String) -> Unit,
     onImageClick: (String) -> Unit,
@@ -1898,7 +1920,6 @@ private fun ThreadOpeningPost(
     // arrangement exists to prevent. A blocked author is the one case where they *should* go — the
     // point of blocking is that the name and the face are not shown. The title stays: it is the
     // thread's, not the author's.
-    val blocked = body != null && body.isBlocked && !showBlockedContent && !revealedHere
     val longPress = onMore.takeUnless { blocked }
     // Read in the title's placement callback, never in composition; the card is placed first.
     val card = remember { CardCoordinates() }
@@ -2003,7 +2024,8 @@ private fun ThreadOpeningPost(
         } else {
             ReportOriginFloor(body.floor) {
                 ImageActionsFrom(body.authorName, body.floor) {
-                    PostRichContent(
+                    OpeningPostRichContent(
+                        action = selectionAction,
                         nodes = body.nodes,
                         onLinkClick = onOpenBrowser,
                         onImageClick = onImageClick,

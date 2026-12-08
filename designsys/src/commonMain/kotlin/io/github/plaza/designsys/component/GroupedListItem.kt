@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaLayers
+import io.github.plaza.designsys.theme.cardBorder
 import io.github.plaza.designsys.theme.cardShadow
 
 /**
@@ -115,6 +116,8 @@ fun GroupedListItem(
      * fits in it. A clickable row still stops at Material's 48dp touch target.
      */
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
+    /** Draw one flat opaque card in this shape instead of a slice of a group. Gestures stay on the list item. */
+    standaloneShape: Shape? = null,
 ) {
     val layers = LocalPlazaLayers.current
     val textStart = remember { TextStart() }
@@ -122,7 +125,7 @@ fun GroupedListItem(
     val headline: @Composable () -> Unit = {
         Box(Modifier.onPlaced { textStart.headlinePlaced(it, rtl) }) { headlineContent() }
     }
-    val shape = groupShape(first, last)
+    val shape = standaloneShape ?: groupShape(first, last)
     val shapes =
         ListItemDefaults.shapes(
             shape = shape,
@@ -133,15 +136,19 @@ fun GroupedListItem(
             draggedShape = shape,
         )
     val decorated =
-        modifier
-            .onPlaced { textStart.row = it }
-            .groupSlice(
-                layers = layers,
-                first = first,
-                last = last,
-                drawCard = !LocalInGroupCard.current,
-                dividerStart = { dividerInset?.toPx() ?: textStart.px.takeUnless { it.isNaN() } ?: GroupDividerInset.toPx() },
-            )
+        if (standaloneShape != null) {
+            modifier.clip(standaloneShape).background(layers.card).cardBorder(layers, standaloneShape)
+        } else {
+            modifier
+                .onPlaced { textStart.row = it }
+                .groupSlice(
+                    layers = layers,
+                    first = first,
+                    last = last,
+                    drawCard = !LocalInGroupCard.current,
+                    dividerStart = { dividerInset?.toPx() ?: textStart.px.takeUnless { it.isNaN() } ?: GroupDividerInset.toPx() },
+                )
+        }
     // A row's second line at 12/16, a step under its title, as every 轻盈层叠 artboard draws it.
     // Material sets that slot in its own supporting token — bodyMedium, 15/25 in this type scale —
     // and neither `SegmentedListItem` nor `ListItemDefaults` takes a style for it, so it is provided

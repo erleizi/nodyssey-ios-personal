@@ -1,0 +1,12 @@
+<resources>
+    <string name="vps_import_title">Review selected text</string>
+    <string name="vps_import_intro">Check the fields to import. Unchecked fields keep their current values.</string>
+    <string name="vps_import_empty">No unambiguous fields found. Select text containing an explicit currency, billing cycle or expiry date.</string>
+    <string name="vps_import_missing">Not identified; unchanged</string>
+    <string name="vps_import_period">Billing cycle</string>
+    <string name="vps_import_current">Current: %1$s</string>
+    <string name="vps_import_date_locked">The entered or calendar-picked expiry is protected.</string>
+    <string name="vps_import_fee_locked">Existing fees use this currency; it cannot be changed here.</string>
+    <string name="vps_import_clear_quote">Changing the currency pair clears the previous manual exchange rate.</string>
+    <string name="vps_import_apply">Apply selected fields</string>
+</resources>

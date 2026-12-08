@@ -67,6 +67,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -150,6 +151,7 @@ import io.github.plaza.designsys.component.AppendSpinner
 import io.github.plaza.designsys.component.AvatarShape
 import io.github.plaza.designsys.component.LayerCard
 import io.github.plaza.designsys.component.LayerCardGap
+import io.github.plaza.designsys.component.LayerCardShape
 import io.github.plaza.designsys.component.LayerPageGutter
 import io.github.plaza.designsys.component.MetaStat
 import io.github.plaza.designsys.component.PlazaExtendedFab
@@ -158,6 +160,8 @@ import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.PrefetchAvatars
 import io.github.plaza.designsys.component.SkeletonBar
 import io.github.plaza.designsys.component.UserAvatar
+import io.github.plaza.designsys.theme.IosReadingCardDefaults
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.LocalReadingPreferences
 import io.github.plaza.designsys.theme.LocalReducedMotion
@@ -785,6 +789,11 @@ private fun BoardFeed(
 ) {
     val refreshState = posts.loadState.refresh
     val appendState = posts.loadState.append
+    val iosCards = LocalIosReadingCards.current
+    val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
+    val gap = if (iosCards) IosReadingCardDefaults.gap else LayerCardGap
+    // Empty/error actions and loading placeholders must clear the same live overlay as the last row.
+    val statusModifier = if (iosCards) Modifier.padding(bottom = bottomClearance + bottomInset).clipToBounds() else Modifier
     val showSkeleton = posts.itemCount == 0 && refreshState is LoadState.Loading
     // 综合 is the front page rather than a board, so it is the one place "read something else"
     // cannot point at.
@@ -798,7 +807,7 @@ private fun BoardFeed(
         label = "feed-skeleton",
     ) { skeleton ->
         when {
-            skeleton -> FeedSkeleton()
+            skeleton -> FeedSkeleton(statusModifier)
 
             // An error only takes over the screen when there is nothing cached to show. With
             // rows on screen the failure is not worth losing the content over.
@@ -819,11 +828,12 @@ private fun BoardFeed(
                     onSignIn = onSignInClick,
                     boardTitle = board.title.takeIf { board.slug != null },
                     onBrowseElsewhere = elsewhere,
+                    modifier = statusModifier,
                 )
             }
 
             posts.itemCount == 0 && refreshState is LoadState.NotLoading ->
-                EmptyFeedState(onBrowseElsewhere = elsewhere)
+                EmptyFeedState(modifier = statusModifier, onBrowseElsewhere = elsewhere)
 
             else -> {
                 // The rows carry their author's face, and one HTML page hands over fifty
@@ -856,12 +866,12 @@ private fun BoardFeed(
                         // Room under the last card for the FAB, so the foot of the feed can be read
                         // without the button sitting on it.
                         contentPadding = PaddingValues(
-                            start = LayerPageGutter,
-                            end = LayerPageGutter,
+                            start = gutter,
+                            end = gutter,
                             top = Spacing.xs,
                             bottom = bottomClearance + bottomInset,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(LayerCardGap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
                     ) {
                         items(
                             count = posts.itemCount,
@@ -880,6 +890,7 @@ private fun BoardFeed(
                                         onLongClick = onPostLongClick?.let { preview -> { preview(post) } },
                                         titleHighlightKeywords = titleHighlightKeywords,
                                         sharedWithThread = true,
+                                        iosReadingCard = iosCards,
                                     )
                             }
                         }
@@ -1338,8 +1349,8 @@ private val Site.domain: String
  * of whoever left it rather than beside the author — on a thread nobody has answered, the site names
  * the author there and the time is when it was posted.
  *
- * A pinned thread is not a card: it is a one-line strip above the feed ([PinnedRow]), because a
- * notice everyone has read belongs to the page rather than to the stream of new posts.
+ * The classic list uses a narrow [PinnedRow]. The iOS home feed keeps a pinned thread a full
+ * reading card, with its existing pin announcement and the same preview and navigation actions.
  */
 @Composable
 internal fun PostRow(
@@ -1363,16 +1374,31 @@ internal fun PostRow(
     sharedWithThread: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     titleHighlightKeywords: List<String> = emptyList(),
+    iosReadingCard: Boolean = false,
 ) {
     val summary = post.summary
-    if (summary.isPinned) {
+    if (summary.isPinned && !iosReadingCard) {
         PinnedRow(summary.title, onClick, modifier, onLongClick, titleHighlightKeywords)
         return
     }
     val previewLabel = stringResource(Res.string.feed_preview_title)
+    val shape = if (iosReadingCard) IosReadingCardDefaults.shape else LayerCardShape
+    val title: @Composable () -> Unit = {
+        Text(
+            text = highlightedFeedTitle(summary.title, titleHighlightKeywords),
+            style = postCardTitleStyle(),
+            color = if (post.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = if (iosReadingCard) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.thenIf(sharedWithThread) { Modifier.sharedThreadTitle(summary.postId) },
+        )
+    }
     LayerCard(
+        shape = shape,
+        castShadow = !iosReadingCard,
         onClick = onClick.takeIf { onLongClick == null },
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).thenIf(iosReadingCard) { Modifier.clip(shape) }.then(
             if (onLongClick == null) {
                 Modifier
             } else {
@@ -1384,9 +1410,10 @@ internal fun PostRow(
                 )
             },
         ),
-        contentPadding = PostCardPadding,
+        contentPadding = if (iosReadingCard) IosReadingCardDefaults.contentPadding else PostCardPadding,
         verticalArrangement = Arrangement.spacedBy(PostCardLineGap),
     ) {
+        if (iosReadingCard) title()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1421,17 +1448,17 @@ internal fun PostRow(
                     modifier = Modifier.thenIf(sharedWithThread) { Modifier.sharedThreadBoard(summary.postId) },
                 )
             }
+            if (summary.isPinned) {
+                Icon(
+                    PlazaIcons.PushPin,
+                    contentDescription = stringResource(Res.string.post_badge_pinned),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             PostBadges(summary, showAward = showAwardBadge)
         }
-        Text(
-            text = highlightedFeedTitle(summary.title, titleHighlightKeywords),
-            style = postCardTitleStyle(),
-            color = if (post.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.thenIf(sharedWithThread) { Modifier.sharedThreadTitle(summary.postId) },
-        )
+        if (!iosReadingCard) title()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1579,11 +1606,12 @@ private fun FeedSkeleton(modifier: Modifier = Modifier) {
     val widths = listOf(0.88f, 0.68f, 0.94f, 0.75f, 0.84f)
     val metaWidths = listOf(0.52f, 0.44f, 0.57f, 0.40f, 0.49f)
 
+    val iosCards = LocalIosReadingCards.current
     Column(
         modifier
             .fillMaxSize()
-            .padding(horizontal = LayerPageGutter, vertical = Spacing.xs),
-        verticalArrangement = Arrangement.spacedBy(LayerCardGap),
+            .padding(horizontal = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter, vertical = Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(if (iosCards) IosReadingCardDefaults.gap else LayerCardGap),
     ) {
         widths.forEachIndexed { index, width ->
             FeedRowPlaceholder(titleFraction = width, metaFraction = metaWidths[index])
@@ -1604,9 +1632,12 @@ internal fun FeedRowPlaceholder(
     titleFraction: Float = 0.82f,
     metaFraction: Float = 0.48f,
 ) {
+    val iosCards = LocalIosReadingCards.current
     LayerCard(
+        shape = if (iosCards) IosReadingCardDefaults.shape else LayerCardShape,
+        castShadow = !iosCards,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PostCardPadding,
+        contentPadding = if (iosCards) IosReadingCardDefaults.contentPadding else PostCardPadding,
         verticalArrangement = Arrangement.spacedBy(PostCardLineGap),
     ) {
         Row(

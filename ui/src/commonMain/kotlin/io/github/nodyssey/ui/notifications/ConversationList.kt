@@ -25,8 +25,10 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
@@ -84,6 +86,8 @@ import io.github.plaza.designsys.component.PlazaSpinner
 import io.github.plaza.designsys.component.SectionLabel
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.listAvatarSize
+import io.github.plaza.designsys.theme.IosReadingCardDefaults
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.TABULAR_FIGURES
@@ -117,6 +121,8 @@ internal fun ConversationList(
     onTogglePin: ((MessageConversation) -> Unit)? = null,
     onToggleRecipientPin: ((UserSearchResult) -> Unit)? = null,
 ) {
+    val iosCards = LocalIosReadingCards.current
+    val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
     Box(modifier.fillMaxSize()) {
         run {
             // Filtered rows are only a projection; source loading/account-empty state is unchanged.
@@ -124,10 +130,11 @@ internal fun ConversationList(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
+                verticalArrangement = if (iosCards) Arrangement.spacedBy(IosReadingCardDefaults.gap) else Arrangement.Top,
                 contentPadding =
                 PaddingValues(
-                    start = LayerPageGutter,
-                    end = LayerPageGutter,
+                    start = gutter,
+                    end = gutter,
                     top = 12.dp,
                     bottom = FAB_CLEARANCE + bottomInset,
                 ),
@@ -224,6 +231,7 @@ internal fun ConversationList(
  * Unread shows in the name's weight, a primary time stamp and the count badge; the row itself is no
  * longer tinted, which on a white card read as a selection rather than as news.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ConversationRow(
     conversation: MessageConversation,
@@ -236,11 +244,14 @@ private fun ConversationRow(
     onTogglePin: (() -> Unit)? = null,
 ) {
     val isUnread = conversation.unreadCount > 0
+    val iosCards = LocalIosReadingCards.current
     GroupedListItem(
         first = first,
         last = last,
         onClick = onClick,
         modifier = modifier,
+        standaloneShape = IosReadingCardDefaults.shape.takeIf { iosCards },
+        contentPadding = if (iosCards) IosReadingCardDefaults.contentPadding else ListItemDefaults.ContentPadding,
         leadingContent = { ConversationAvatar(conversation) },
         trailingContent = if (conversation.isSystem) {
             null

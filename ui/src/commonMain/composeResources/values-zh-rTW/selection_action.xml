@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="post_select_for_vps">選取原文帶入</string>
+    <string name="post_selection_to_vps">帶入 VPS 計算機</string>
+    <string name="post_selection_for_vps_hint">長按原文並拖曳控點，選取不超過 %1$d 個字元。</string>
+    <string name="post_selection_for_vps_too_long">選取範圍超過 %1$d 個字元，請縮短後再帶入。</string>
+</resources>
