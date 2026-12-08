@@ -1,5 +1,7 @@
 package io.github.nodyssey.ui.tools
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -39,7 +41,10 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
 import io.github.nodyssey.data.tools.ReferenceExchangeRateRepository
+import io.github.nodyssey.data.tools.VpsTradeSettlement
+import io.github.nodyssey.data.tools.VpsValueCalculator
 import io.github.nodyssey.model.PostContent
 import io.github.nodyssey.ui.postdetail.PostDetailScreen
 import io.github.nodyssey.ui.postdetail.PostDetailUiState
@@ -55,8 +60,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.datetime.LocalDate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -105,7 +113,8 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("365")
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
         composeRule.onNodeWithText("交易价（不含费用，选填）").performScrollTo().performTextInput("840")
-        composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()
+        composeRule.onNodeWithText("机器残值：700.00 CNY").assertExists()
+        composeRule.onNodeWithText("到期：2027-03-17（剩余 100 天）").assertExists()
         composeRule.runOnIdle {
             val sent = synchronized(requests) { requests.toList() }
             assertEquals(1, sent.size)
@@ -183,7 +192,8 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         date.performScrollTo().performTextReplacement("2027-03-17")
         price.performScrollTo().performTextReplacement("365")
-        composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()
+        composeRule.onNodeWithText("机器残值：700.00 CNY").assertExists()
+        composeRule.onNodeWithText("到期：2027-03-17（剩余 100 天）").assertExists()
         price.performTextReplacement("-")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         price.performTextReplacement("1e9999")
@@ -202,7 +212,8 @@ class VpsCalculatorSheetTest {
         manualRate.performScrollTo().performTextInput(".")
         composeRule.onNodeWithText("复制计算结果").assertDoesNotExist()
         manualRate.performTextReplacement("7")
-        composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()
+        composeRule.onNodeWithText("机器残值：700.00 CNY").assertExists()
+        composeRule.onNodeWithText("到期：2027-03-17（剩余 100 天）").assertExists()
     }
 
     @Test
@@ -380,7 +391,8 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("固定金额").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithText("买家总支出：847.50 CNY").assertExists()
         composeRule.onNodeWithText("卖家净实收：832.50 CNY").assertExists()
-        composeRule.onNodeWithText("剩余 100 天 · 剩余价值 700.00 CNY").assertExists()
+        composeRule.onNodeWithText("机器残值：700.00 CNY").assertExists()
+        composeRule.onNodeWithText("到期：2027-03-17（剩余 100 天）").assertExists()
         push.performScrollTo().performTextReplacement("x")
         composeRule.onNodeWithText("买家总支出：847.50 CNY").assertDoesNotExist()
         composeRule.onNodeWithText("复制计算结果").assertIsNotEnabled()
@@ -458,6 +470,149 @@ class VpsCalculatorSheetTest {
         composeRule.runOnIdle {
             assertEquals(1, compositions)
             assertEquals(0, disposals)
+        }
+    }
+
+    @Test
+    fun `copied estimate identifies renewal units and reflects live fee and currency edits`() {
+        val clock = AppClock { java.time.LocalDate.of(2026, 12, 8).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        val repository = testRepository()
+        composeRule.setContent {
+            PlazaTheme { VpsCalculatorSheet(repository, onDismiss = {}, clock = clock) }
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("USD（美元）").performScrollTo().performClick()
+        composeRule.onNodeWithText("CNY（人民币）").performClick()
+        composeRule.onNodeWithText("每周期续费价格").performScrollTo().performTextInput("299")
+        composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-05-19")
+        val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
+        asking.performScrollTo().performTextInput("320")
+        composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
+        fun copyResult(): String {
+            composeRule.onNodeWithText("复制计算结果").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            return context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        }
+        var text = copyResult()
+        assertTrue(text.contains("299.00 CNY／365"))
+        assertTrue(text.contains("2026-12-08"))
+        assertTrue(text.contains("2027-05-19"))
+        assertTrue(text.contains("162"))
+        assertTrue(text.contains("132.71 CNY"))
+        assertTrue(text.contains("320.00 CNY"))
+        assertTrue(text.contains("+187.29 CNY"))
+        assertTrue(text.contains("+141.13%"))
+        assertTrue(text.contains("买家总支出：336.00 CNY"))
+        assertTrue(text.contains("卖家净实收：320.00 CNY"))
+        assertTrue(text.contains("中介费：16.00 CNY（买家承担）"))
+        assertFalse(text.contains("Push"))
+        assertFalse(text.contains("采用汇率"))
+        composeRule.onNodeWithContentDescription("中介费").performScrollTo().performClick()
+        text = copyResult()
+        assertTrue(text.contains("无额外费用"))
+        assertTrue(text.contains("买家总支出：320.00 CNY"))
+        assertFalse(text.contains("16.00 CNY"))
+        asking.performScrollTo().performTextReplacement("")
+        text = copyResult()
+        assertFalse(text.contains("买家总支出："))
+        assertFalse(text.contains("溢价："))
+        composeRule.onAllNodesWithText("CNY（人民币）")[0].performScrollTo().performClick()
+        composeRule.onNodeWithText("USD（美元）").performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("7.000000").fetchSemanticsNodes().isNotEmpty()
+        }
+        text = copyResult()
+        assertTrue(text.contains("299.00 USD／365"))
+        assertTrue(text.contains("1 USD = 7.000000 CNY"))
+        assertTrue(text.contains("928.95 CNY"))
+        assertTrue(text.contains("Frankfurter"))
+        assertFalse(text.contains("132.71 CNY"))
+    }
+
+    @Test
+    fun `summary preserves actual AA allocations original push units cap and invalid settlement state`() {
+        var scenario by mutableStateOf(0)
+        lateinit var snapshot: VpsCalculationSummary
+        composeRule.setContent {
+            val expired = scenario == 2
+            val invalid = scenario == 3
+            val cap = scenario == 4
+            val fixed = scenario == 1
+            val value = VpsValueCalculator.calculate(
+                renewalPrice = 100.0,
+                cycleDays = 10,
+                today = LocalDate(2026, 12, 8),
+                expiry = if (expired) {
+                    LocalDate(2026, 12, 7)
+                } else if (cap) {
+                    LocalDate(2027, 1, 8)
+                } else {
+                    LocalDate(2026, 12, 13)
+                },
+                exchangeRate = 2.0,
+                sellingPrice = 80.0,
+            )!!
+            val settlement = if (invalid) {
+                null
+            } else {
+                VpsTradeSettlement.calculate(
+                    transactionPrice = 80.0,
+                    pushFee = 0.03,
+                    pushPayer = VpsTradeSettlement.FeePayer.SPLIT,
+                    brokerEnabled = true,
+                    brokerMode = if (fixed) VpsTradeSettlement.BrokerFeeMode.FIXED else VpsTradeSettlement.BrokerFeeMode.PERCENT,
+                    brokerValue = if (fixed) 90.0 else 5.0,
+                    brokerPayer = VpsTradeSettlement.FeePayer.SELLER,
+                    currency = "CNY",
+                )
+            }
+            snapshot = vpsCalculationSummary(
+                value = value, renewal = "100.00", cycle = "10", today = "2026-12-08", expiry = "fixture",
+                base = "USD", target = "CNY", asking = "80.00", rate = 2.0,
+                provenance = "manual-source", cacheNote = "cached-refresh-failed",
+                settlement = settlement, pushOriginal = "0.015000", pushCurrency = "USD",
+                pushPayer = VpsTradeSettlement.FeePayer.SPLIT, brokerEnabled = true,
+                brokerMode = if (fixed) VpsTradeSettlement.BrokerFeeMode.FIXED else VpsTradeSettlement.BrokerFeeMode.PERCENT,
+                brokerValue = if (fixed) "90" else "5", brokerPayer = VpsTradeSettlement.FeePayer.SELLER,
+            )
+        }
+        composeRule.runOnIdle {
+            val text = snapshot.text
+            assertTrue(snapshot.canCopy)
+            assertTrue(text.contains("折价：-20.00 CNY（-20.00%）"))
+            assertTrue(text.contains("买家 0.02 CNY；卖家 0.01 CNY"))
+            assertTrue(text.contains("0.015000 USD → 0.03 CNY"))
+            assertTrue(text.contains("买家总支出：80.02 CNY"))
+            assertTrue(text.contains("卖家净实收：75.99 CNY"))
+            assertTrue(text.contains("manual-source"))
+            assertTrue(text.contains("cached-refresh-failed"))
+            scenario = 1
+        }
+        composeRule.runOnIdle {
+            assertTrue(snapshot.text.contains("卖家净实收：-10.01 CNY"))
+            assertTrue(snapshot.text.contains("费用超过交易价"))
+            assertTrue(snapshot.text.contains("固定 90.00 CNY"))
+            assertFalse(snapshot.text.contains("× 90%"))
+            scenario = 2
+        }
+        composeRule.runOnIdle {
+            assertTrue(snapshot.text.contains("机器残值：0.00 CNY"))
+            assertTrue(snapshot.text.contains("不计算百分比"))
+            assertFalse(snapshot.text.contains("Infinity"))
+            scenario = 3
+        }
+        composeRule.runOnIdle {
+            assertFalse(snapshot.canCopy)
+            assertFalse(snapshot.text.contains("买家总支出："))
+            assertFalse(snapshot.text.contains("-10.01"))
+            scenario = 4
+        }
+        composeRule.runOnIdle {
+            assertTrue(snapshot.text.contains("机器残值：200.00 CNY"))
+            assertTrue(snapshot.text.contains("仅按一个周期"))
         }
     }
 }

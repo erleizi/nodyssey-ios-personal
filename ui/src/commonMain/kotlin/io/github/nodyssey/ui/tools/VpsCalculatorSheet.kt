@@ -55,18 +55,13 @@ import io.github.nodyssey.data.tools.VpsTradeSettlement
 import io.github.nodyssey.data.tools.VpsValueCalculator
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.vps_auto_rate
-import io.github.nodyssey.ui.resources.vps_broker_basis
 import io.github.nodyssey.ui.resources.vps_broker_enabled
 import io.github.nodyssey.ui.resources.vps_broker_fixed
-import io.github.nodyssey.ui.resources.vps_broker_off
 import io.github.nodyssey.ui.resources.vps_broker_payer
 import io.github.nodyssey.ui.resources.vps_broker_percent
 import io.github.nodyssey.ui.resources.vps_broker_value
-import io.github.nodyssey.ui.resources.vps_buyer_total
 import io.github.nodyssey.ui.resources.vps_calculator_privacy
-import io.github.nodyssey.ui.resources.vps_calculator_title
 import io.github.nodyssey.ui.resources.vps_cancel
-import io.github.nodyssey.ui.resources.vps_capped
 import io.github.nodyssey.ui.resources.vps_close
 import io.github.nodyssey.ui.resources.vps_copy
 import io.github.nodyssey.ui.resources.vps_currency_aud
@@ -84,23 +79,17 @@ import io.github.nodyssey.ui.resources.vps_cycle_note
 import io.github.nodyssey.ui.resources.vps_done
 import io.github.nodyssey.ui.resources.vps_expand
 import io.github.nodyssey.ui.resources.vps_expiry
-import io.github.nodyssey.ui.resources.vps_fee_detail
-import io.github.nodyssey.ui.resources.vps_fee_invalid
-import io.github.nodyssey.ui.resources.vps_fee_missing_price
-import io.github.nodyssey.ui.resources.vps_formula
 import io.github.nodyssey.ui.resources.vps_hide_keyboard
 import io.github.nodyssey.ui.resources.vps_input_hint
 import io.github.nodyssey.ui.resources.vps_loading
 import io.github.nodyssey.ui.resources.vps_manual_label
 import io.github.nodyssey.ui.resources.vps_manual_rate
 import io.github.nodyssey.ui.resources.vps_minimize
-import io.github.nodyssey.ui.resources.vps_no_percent
 import io.github.nodyssey.ui.resources.vps_panel_title
 import io.github.nodyssey.ui.resources.vps_payer_buyer
 import io.github.nodyssey.ui.resources.vps_payer_seller
 import io.github.nodyssey.ui.resources.vps_payer_split
 import io.github.nodyssey.ui.resources.vps_pick_date
-import io.github.nodyssey.ui.resources.vps_premium
 import io.github.nodyssey.ui.resources.vps_push_currency
 import io.github.nodyssey.ui.resources.vps_push_fee
 import io.github.nodyssey.ui.resources.vps_push_payer
@@ -112,10 +101,7 @@ import io.github.nodyssey.ui.resources.vps_rate_reference
 import io.github.nodyssey.ui.resources.vps_rate_source
 import io.github.nodyssey.ui.resources.vps_refresh
 import io.github.nodyssey.ui.resources.vps_renewal_price
-import io.github.nodyssey.ui.resources.vps_result
 import io.github.nodyssey.ui.resources.vps_same_currency
-import io.github.nodyssey.ui.resources.vps_seller_negative
-import io.github.nodyssey.ui.resources.vps_seller_net
 import io.github.nodyssey.ui.resources.vps_selling_price
 import io.github.nodyssey.ui.resources.vps_source_currency
 import io.github.nodyssey.ui.resources.vps_target_currency
@@ -193,25 +179,12 @@ fun VpsCalculatorSheet(
     } else {
         null
     }
-    val title = stringResource(Res.string.vps_calculator_title)
-    val resultText = value?.let {
-        stringResource(Res.string.vps_result, it.daysRemaining, VpsValueCalculator.decimal(it.remainingValue), target)
-    }
-    val premiumText = value?.premium?.let { premium ->
-        stringResource(
-            Res.string.vps_premium,
-            VpsValueCalculator.decimal(premium),
-            target,
-            value.premiumPercent?.let { VpsValueCalculator.decimal(it) + "%" } ?: stringResource(Res.string.vps_no_percent),
-        )
-    }
     val provenance = when {
         sameCurrency -> stringResource(Res.string.vps_same_currency)
         !automatic -> stringResource(Res.string.vps_manual_label, manualRate)
         fx?.quote != null -> stringResource(Res.string.vps_rate_source, ReferenceExchangeRateRepository.SOURCE, fx!!.quote!!.date)
         else -> ""
     }
-    val formula = stringResource(Res.string.vps_formula)
     val referenceNote = stringResource(Res.string.vps_rate_reference)
     val cacheNote = when {
         fx?.refreshFailed == true && fx?.quote != null -> stringResource(Res.string.vps_rate_failed_cached)
@@ -239,17 +212,30 @@ fun VpsCalculatorSheet(
     } else {
         null
     }
-    val feeMissing = stringResource(if (asking.isBlank()) Res.string.vps_fee_missing_price else Res.string.vps_fee_invalid)
-    val feeLines = settlement?.let {
-        listOf(
-            stringResource(Res.string.vps_buyer_total, VpsValueCalculator.decimal(it.buyerTotal), target),
-            stringResource(Res.string.vps_seller_net, VpsValueCalculator.decimal(it.sellerNet), target),
-            stringResource(Res.string.vps_fee_detail, stringResource(Res.string.vps_push_fee), VpsValueCalculator.decimal(it.pushFee), VpsValueCalculator.decimal(it.buyerPushFee), VpsValueCalculator.decimal(it.sellerPushFee), target),
-            stringResource(Res.string.vps_fee_detail, stringResource(Res.string.vps_broker_enabled), VpsValueCalculator.decimal(it.brokerFee), VpsValueCalculator.decimal(it.buyerBrokerFee), VpsValueCalculator.decimal(it.sellerBrokerFee), target),
-            stringResource(Res.string.vps_broker_basis, VpsValueCalculator.decimal(it.transactionPrice), target),
-            stringResource(Res.string.vps_push_currency) + ": " + pushState.text + " " + if (pushInBase) base else target,
-            if (brokerEnabled) stringResource(Res.string.vps_broker_value, if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "%" else target) + ": " + brokerState.text else stringResource(Res.string.vps_broker_off),
+    val summary = if (value != null && rate != null) {
+        vpsCalculationSummary(
+            value = value,
+            renewal = VpsValueCalculator.decimal(price.toDouble()),
+            cycle = period.toInt().toString(),
+            today = today.toString(),
+            expiry = date.toString(),
+            base = base,
+            target = target,
+            asking = asking.toDoubleOrNull()?.let { VpsValueCalculator.decimal(it) }.orEmpty(),
+            rate = rate,
+            provenance = provenance,
+            cacheNote = if (automatic) cacheNote else "",
+            settlement = settlement,
+            pushOriginal = pushAmount?.let { VpsValueCalculator.decimal(it, 6) }.orEmpty(),
+            pushCurrency = if (pushInBase) base else target,
+            pushPayer = pushPayer,
+            brokerEnabled = brokerEnabled,
+            brokerMode = brokerMode,
+            brokerValue = brokerState.text.toString(),
+            brokerPayer = brokerPayer,
         )
+    } else {
+        null
     }
     val copy = rememberClipboardCopy()
     val copyLabel = stringResource(Res.string.vps_copy)
@@ -361,34 +347,19 @@ fun VpsCalculatorSheet(
                         CalculatorNumber(brokerState, stringResource(Res.string.vps_broker_value, if (brokerMode == VpsTradeSettlement.BrokerFeeMode.PERCENT) "%" else target))
                         FeePayerSelector(stringResource(Res.string.vps_broker_payer), brokerPayer) { brokerPayer = it }
                     }
-                    if (feeLines != null) {
-                        feeLines.forEach { Text(it) }
-                        if (settlement?.sellerNetNegative == true) Text(stringResource(Res.string.vps_seller_negative))
-                    } else {
-                        Text(feeMissing, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (value == null) {
+                    if (summary == null) {
                         Text(stringResource(Res.string.vps_input_hint), style = MaterialTheme.typography.bodySmall)
                     } else {
-                        Text(resultText.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                        premiumText?.let { Text(it) }
-                        if (value.daysRemaining > value.countedDays) Text(stringResource(Res.string.vps_capped))
-                        TextButton(enabled = asking.isBlank() || settlement != null, onClick = {
-                            val text = (
-                                listOfNotNull(
-                                    title,
-                                    resultText,
-                                    premiumText,
-                                    provenance,
-                                    cacheNote.takeIf { automatic && !sameCurrency && it.isNotEmpty() },
-                                    formula,
-                                    referenceNote.takeIf { !sameCurrency },
-                                ) + (feeLines ?: listOf(feeMissing))
-                                ).joinToString("\n")
-                            copy(title, text, copyLabel)
+                        Text(summary.title, style = MaterialTheme.typography.titleLarge)
+                        summary.sections.forEach { section ->
+                            Text(section.heading, style = MaterialTheme.typography.titleMedium)
+                            section.lines.forEach { Text(it) }
+                        }
+                        summary.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        TextButton(enabled = summary.canCopy, onClick = {
+                            copy(summary.title, summary.text, copyLabel)
                         }) { Text(copyLabel) }
                     }
-                    Text(formula, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

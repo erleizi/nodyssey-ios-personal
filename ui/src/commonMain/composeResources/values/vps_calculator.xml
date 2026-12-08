@@ -65,4 +65,27 @@
     <string name="vps_currency_aud">AUD（澳元）</string>
     <string name="vps_currency_sgd">SGD（新加坡元）</string>
     <string name="vps_currency_twd">TWD（新台币）</string>
+    <string name="vps_summary_title">VPS 交易估算</string>
+    <string name="vps_summary_term">续费与期限</string>
+    <string name="vps_summary_value">价值与售价</string>
+    <string name="vps_summary_settlement">实际结算</string>
+    <string name="vps_summary_fees">费用明细</string>
+    <string name="vps_summary_rate_heading">换算依据</string>
+    <string name="vps_summary_renewal">续费：%1$s %2$s／%3$s 天</string>
+    <string name="vps_summary_today">计算日期：%1$s</string>
+    <string name="vps_summary_expiry">到期：%1$s（剩余 %2$s 天）</string>
+    <string name="vps_summary_residual">机器残值：%1$s %2$s</string>
+    <string name="vps_summary_price">交易价格：%1$s %2$s</string>
+    <string name="vps_summary_premium">溢价：%1$s %2$s（%3$s）</string>
+    <string name="vps_summary_discount">折价：%1$s %2$s（%3$s）</string>
+    <string name="vps_summary_par">平价：交易价与机器残值相同</string>
+    <string name="vps_summary_no_fees">无额外费用</string>
+    <string name="vps_summary_fee">%1$s：%2$s %3$s（%4$s）</string>
+    <string name="vps_summary_split">AA：买家 %1$s %3$s；卖家 %2$s %3$s，最小单位尾差归买家</string>
+    <string name="vps_summary_push_original">Push 原币金额：%1$s %2$s → %3$s %4$s</string>
+    <string name="vps_summary_percent">中介规则：交易价 %1$s %2$s × %3$s</string>
+    <string name="vps_summary_fixed">中介规则：固定 %1$s %2$s</string>
+    <string name="vps_summary_rate">采用汇率：1 %1$s = %2$s %3$s</string>
+    <string name="vps_summary_note">残值按剩余时间比例估算，并非商家退款金额；溢价未计手续费。</string>
+    <string name="vps_summary_included">实际结算已包含上述费用；其他未列费用另计。</string>
 </resources>

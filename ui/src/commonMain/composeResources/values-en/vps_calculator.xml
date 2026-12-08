@@ -65,4 +65,27 @@
     <string name="vps_currency_aud">AUD（澳元）</string>
     <string name="vps_currency_sgd">SGD（新加坡元）</string>
     <string name="vps_currency_twd">TWD（新台币）</string>
+    <string name="vps_summary_title">VPS trade estimate</string>
+    <string name="vps_summary_term">Renewal and term</string>
+    <string name="vps_summary_value">Value and price</string>
+    <string name="vps_summary_settlement">Settlement</string>
+    <string name="vps_summary_fees">Fees</string>
+    <string name="vps_summary_rate_heading">Conversion</string>
+    <string name="vps_summary_renewal">Renewal: %1$s %2$s / %3$s days</string>
+    <string name="vps_summary_today">Calculation date: %1$s</string>
+    <string name="vps_summary_expiry">Expires: %1$s (%2$s days left)</string>
+    <string name="vps_summary_residual">Remaining value: %1$s %2$s</string>
+    <string name="vps_summary_price">Trade price: %1$s %2$s</string>
+    <string name="vps_summary_premium">Premium: %1$s %2$s (%3$s)</string>
+    <string name="vps_summary_discount">Discount: %1$s %2$s (%3$s)</string>
+    <string name="vps_summary_par">At par: trade price equals remaining value</string>
+    <string name="vps_summary_no_fees">No additional fees</string>
+    <string name="vps_summary_fee">%1$s: %2$s %3$s (%4$s)</string>
+    <string name="vps_summary_split">Split: buyer %1$s %3$s; seller %2$s %3$s; odd minor unit to buyer</string>
+    <string name="vps_summary_push_original">Original Push fee: %1$s %2$s → %3$s %4$s</string>
+    <string name="vps_summary_percent">Broker rule: trade price %1$s %2$s × %3$s</string>
+    <string name="vps_summary_fixed">Broker rule: fixed %1$s %2$s</string>
+    <string name="vps_summary_rate">Applied rate: 1 %1$s = %2$s %3$s</string>
+    <string name="vps_summary_note">Time-proportional value estimate, not a provider refund; premium excludes fees.</string>
+    <string name="vps_summary_included">Settlement includes the fees above; other unlisted charges are excluded.</string>
 </resources>
