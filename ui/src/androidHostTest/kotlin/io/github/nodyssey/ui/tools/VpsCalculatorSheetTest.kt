@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -377,7 +378,7 @@ class VpsCalculatorSheetTest {
         composeRule.onNodeWithText("到期日期（YYYY-MM-DD）").performScrollTo().performTextInput("2027-03-17")
         val asking = composeRule.onNodeWithText("交易价（不含费用，选填）")
         asking.performScrollTo().performTextInput("840")
-        val push = composeRule.onNodeWithText("Push 费用")
+        val push = composeRule.onNode(hasText("Push 费用") and hasSetTextAction())
         push.performScrollTo().performTextReplacement("10")
         composeRule.onNodeWithContentDescription("买家总支出：910.00 CNY").assertExists()
         composeRule.onNodeWithContentDescription("卖家净实收：840.00 CNY").assertExists()
