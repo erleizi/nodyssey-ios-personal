@@ -95,8 +95,9 @@ class ReadHistoryScreenTest {
                 }
             }
         }
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey(42L)
-        composeRule.onNodeWithText("history 42").performClick()
+        // Scroll a couple of rows above the target so the sticky day header does not cover the tap.
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey(40L)
+        composeRule.onNodeWithText("history 42").assertIsDisplayed().performClick()
         composeRule.runOnIdle {
             assertEquals(42L, tapped)
             waiting = true

@@ -109,7 +109,7 @@ class ConversationOrganizationUiTest {
         }
         composeRule.onNode(hasSetTextAction()).performTextReplacement("nobody")
         composeRule.onNodeWithText("ALICE").assertDoesNotExist()
-        composeRule.onNodeWithText("新建私信").performClick()
+        composeRule.onNodeWithContentDescription("新建私信").performClick()
         composeRule.onNodeWithText("搜索用户名").assertIsDisplayed()
         composeRule.onNodeWithText("关闭").performClick()
         composeRule.onNodeWithText("搜索用户名").assertDoesNotExist()
