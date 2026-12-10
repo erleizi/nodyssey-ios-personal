@@ -699,6 +699,68 @@ class PostDetailViewModelTest {
             assertNull(vm.uiState.value.pendingScroll)
         }
 
+    @Test
+    fun `published receipt stays on the original page until the reader chooses the returned floor`() =
+        runTest(dispatcher) {
+            session.value = SessionState(isSignedIn = true, fingerprint = 5, generation = 1)
+            remote.detailResult = { id, page -> FakePostRemoteDataSource.detail(id, page, commentCount = 2, totalPages = 30) }
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.loadPage(5)
+            advanceUntilIdle()
+            vm.onScrollHandled()
+            vm.recordReadingPosition(5, "#42")
+            val original = vm.uiState.value
+            val reads = remote.detailRequests.size
+            vm.afterReplyPublished(stayHere = true)(180)
+            advanceUntilIdle()
+            val kept = vm.uiState.value
+            assertEquals(original.firstLoadedPage, kept.firstLoadedPage)
+            assertEquals(original.comments, kept.comments)
+            assertNull(kept.pendingScroll)
+            assertEquals(reads, remote.detailRequests.size)
+            val receipt = requireNotNull(kept.publishedReply)
+            vm.finishReplyReceipt(receipt, view = true)
+            vm.finishReplyReceipt(receipt, view = true)
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.publishedReply)
+            assertEquals(listOf(42L to 18), remote.detailRequests.drop(reads))
+            assertEquals(PendingScroll(18, "#180"), vm.uiState.value.pendingScroll)
+        }
+
+    @Test
+    fun `unknown replaced and expired published receipts cannot navigate or refresh`() =
+        runTest(dispatcher) {
+            session.value = SessionState(isSignedIn = true, fingerprint = 5, generation = 1)
+            val vm = viewModel()
+            advanceUntilIdle()
+            val reads = remote.detailRequests.size
+            val sent = vm.afterReplyPublished(stayHere = true)
+            sent(null)
+            val unknown = requireNotNull(vm.uiState.value.publishedReply)
+            assertNull(unknown.floor)
+            vm.finishReplyReceipt(unknown, view = true)
+            sent(0)
+            assertNull(requireNotNull(vm.uiState.value.publishedReply).floor)
+            sent(15)
+            val replaced = requireNotNull(vm.uiState.value.publishedReply)
+            sent(24)
+            val latest = requireNotNull(vm.uiState.value.publishedReply)
+            vm.finishReplyReceipt(replaced, view = true)
+            assertEquals(latest, vm.uiState.value.publishedReply)
+            assertNull(vm.uiState.value.pendingScroll)
+            assertEquals(reads, remote.detailRequests.size)
+            session.value = SessionState(isSignedIn = true, fingerprint = 11, generation = 2)
+            advanceUntilIdle()
+            val afterSwitch = remote.detailRequests.size
+            vm.finishReplyReceipt(latest, view = true)
+            sent(38)
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.publishedReply)
+            assertNull(vm.uiState.value.pendingScroll)
+            assertEquals(afterSwitch, remote.detailRequests.size)
+        }
+
     /** The pages either side of the slice are what a reader scrolls into, so they join it. */
     @Test
     fun `paging back from a jumped-to page keeps the page it came from`() =

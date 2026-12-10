@@ -22,6 +22,7 @@ import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.SessionCookies
 import io.github.plaza.core.net.SiteError
 import io.github.plaza.core.net.SiteException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -289,6 +290,60 @@ class NotificationsViewModelTest {
             assertEquals(SiteError.Network, vm.uiState.value.errors[NotificationTab.MESSAGES])
         }
 
+    @Test
+    fun `a tap from a previous account or the messages segment never reads a reused event id`() = runTest(dispatcher) {
+        val access = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies))
+        val api = FakeApi(counts = """{"atMe":1}""")
+        val model = viewModel(api, access = access)
+        advanceUntilIdle()
+        val old = model.uiState.value
+        val id = old.items.single().id
+        cookies.setCookie(NodeSeekSite.BASE_URL, "session=another-test-context")
+        access.sync()
+        advanceUntilIdle()
+        val current = model.uiState.value
+        val event = current.items.single()
+        assertEquals(id, event.id)
+        assertFalse(model.markOpened(old.items.single(), old.sessionGeneration))
+        assertFalse(model.markOpened(event.copy(floor = "#99"), current.sessionGeneration))
+        model.selectTab(NotificationTab.MESSAGES)
+        advanceUntilIdle()
+        assertFalse(model.markOpened(event, current.sessionGeneration))
+        advanceUntilIdle()
+        assertTrue(model.uiState.value.items.single().isUnread)
+        assertTrue(api.postedPaths.isEmpty())
+        model.selectTab(NotificationTab.INTERACTIONS)
+        advanceUntilIdle()
+        assertTrue(model.markOpened(event, current.sessionGeneration))
+        advanceUntilIdle()
+        assertFalse(model.uiState.value.items.single().isUnread)
+        assertEquals(listOf("""{"atMe":[1]}"""), api.postedBodies)
+    }
+
+    @Test
+    fun `switching accounts between folded read requests does not post the old mention in the new session`() = runTest(dispatcher) {
+        val access = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies))
+        val reply = "/api/notification/reply-to-me/markViewed"
+        val mention = "/api/notification/at-me/markViewed"
+        val release = CompletableDeferred<Unit>()
+        val api = FakeApi(counts = """{"atMe":1,"reply":1}""", replies = REPLY_LIST, afterPost = { if (it == reply) release.await() })
+        val model = viewModel(api, access = access)
+        advanceUntilIdle()
+        model.markOpened("42")
+        advanceUntilIdle()
+        assertEquals(listOf(reply), api.postedPaths)
+        cookies.setCookie(NodeSeekSite.BASE_URL, "session=next-test-context")
+        access.sync()
+        advanceUntilIdle()
+        release.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(reply), api.postedPaths)
+        assertTrue(model.uiState.value.items.single().isUnread)
+        model.markOpened("42")
+        advanceUntilIdle()
+        assertEquals(listOf(reply, reply, mention), api.postedPaths)
+    }
+
     private fun viewModel(
         api: FakeApi,
         unread: Boolean = true,
@@ -371,6 +426,7 @@ private class FakeApi(
     var counts: String,
     /** Empty by default: most cases here are about one group, and an empty list is a valid answer. */
     private val replies: String = """{"replyList":[]}""",
+    private val afterPost: suspend (String) -> Unit = {},
 ) : JsonApi {
     var mentionUnread = true
     val postedPaths = mutableListOf<String>()
@@ -390,6 +446,7 @@ private class FakeApi(
     override suspend fun postJson(path: String, body: String, referer: String): String {
         postedPaths += path
         postedBodies += body
+        afterPost(path)
         return """{"success":true}"""
     }
 }

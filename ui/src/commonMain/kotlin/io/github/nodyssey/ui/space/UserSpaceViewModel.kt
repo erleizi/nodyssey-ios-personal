@@ -11,12 +11,15 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.paging.cachedIn
+import io.github.nodyssey.core.ActiveSite
+import io.github.nodyssey.core.Site
 import io.github.nodyssey.data.FollowRepository
 import io.github.nodyssey.data.ProfileRepository
 import io.github.nodyssey.data.SpaceComment
 import io.github.nodyssey.data.SpacePost
 import io.github.nodyssey.data.UserProfile
 import io.github.nodyssey.data.UserSpaceRepository
+import io.github.nodyssey.data.score.NsReferenceScore
 import io.github.nodyssey.di.AppContainer
 import io.github.nodyssey.ui.postlist.toSiteError
 import io.github.plaza.core.AppClock
@@ -80,6 +83,7 @@ data class UserSpaceUiState(
     /** A refused follow, held until the screen has shown it once. */
     val followFailure: FollowFailure? = null,
     val selectedTab: SpaceTab = SpaceTab.GENERAL,
+    val nsReference: NsReferenceScore? = null,
 ) {
     /** Others have no 收藏 tab: the site publishes nobody else's collections. */
     val tabs: List<SpaceTab>
@@ -129,7 +133,10 @@ class UserSpaceViewModel(
      * tab does not exist on anyone else's space.
      */
     openCollections: Boolean = false,
+    private val generation: Int = 0,
+    private val activeGeneration: () -> Int = { generation },
 ) : ViewModel() {
+    private val publicProfiles = profileRepository.publicProfiles(clock)
     private val _uiState = MutableStateFlow(UserSpaceUiState(uid = uid, isSelf = isSelf))
     val uiState: StateFlow<UserSpaceUiState> = _uiState.asStateFlow()
 
@@ -144,7 +151,7 @@ class UserSpaceViewModel(
     private var followJob: Job? = null
 
     init {
-        refreshProfile()
+        loadProfile(refresh = false)
         selectTab(
             when {
                 isSelf && openCollections -> SpaceTab.COLLECTIONS
@@ -154,16 +161,19 @@ class UserSpaceViewModel(
         )
     }
 
-    fun refreshProfile() {
+    fun refreshProfile() = loadProfile(refresh = true)
+
+    private fun loadProfile(refresh: Boolean) {
         profileJob?.cancel()
         profileJob =
             viewModelScope.launch {
-                _uiState.update { it.copy(isLoadingProfile = true, error = null) }
-                runCatchingExceptCancellation { profileRepository.profile(uid) }
-                    .onSuccess { profile -> _uiState.update { it.withProfile(profile) } }
+                _uiState.update { it.copy(isLoadingProfile = true, nsReference = null, error = null) }
+                runCatchingExceptCancellation { publicProfiles.load(uid, generation, activeGeneration, refresh) }
+                    .onSuccess { answer -> _uiState.update { it.withProfile(answer.profile).copy(nsReference = answer.reference.takeIf { ActiveSite.current == Site.NODESEEK }) } }
                     .onFailure { throwable ->
                         _uiState.update {
-                            it.copy(isLoadingProfile = false, error = throwable.toSiteError())
+                            // A refusal is not an offline copy: drop even the old header and stat tiles.
+                            UserSpaceUiState(uid, it.isSelf, isLoadingProfile = false, error = throwable.toSiteError(), selectedTab = it.selectedTab)
                         }
                     }
             }
@@ -237,6 +247,7 @@ class UserSpaceViewModel(
             uid: Long,
             isSelf: Boolean,
             openCollections: Boolean = false,
+            generation: Int = container.sessionRepository.state.value.generation,
         ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
@@ -248,6 +259,8 @@ class UserSpaceViewModel(
                         followRepository = container.followRepository,
                         clock = container.clock,
                         openCollections = openCollections,
+                        generation = generation,
+                        activeGeneration = { container.sessionRepository.state.value.generation },
                     )
                 }
             }

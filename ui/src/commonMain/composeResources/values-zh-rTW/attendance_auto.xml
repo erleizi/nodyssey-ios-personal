@@ -1,0 +1,14 @@
+<resources>
+    <string name="attendance_auto_title">前景自動簽到</string>
+    <string name="attendance_auto_off">已關閉 · 僅適用於目前帳號</string>
+    <string name="attendance_auto_fixed">目前帳號 · 固定 5 雞腿</string>
+    <string name="attendance_auto_random">目前帳號 · 隨機雞腿</string>
+    <string name="attendance_auto_choose">為目前帳號選擇自動簽到方式</string>
+    <string name="attendance_auto_hint">下次開啟 App 或回到前景時檢查，依北京時間計算。不會在背景定時簽到。</string>
+    <string name="attendance_done">今日已簽</string>
+    <string name="attendance_unknown">簽到狀態未知 · 手動核對</string>
+    <string name="attendance_unconfirmed">回執未確認 · 核對收支，不會重送</string>
+    <string name="attendance_refused">網站拒絕簽到 · 手動重試</string>
+    <string name="attendance_verification">需要驗證 · 手動處理</string>
+    <string name="attendance_login">登入已失效 · 重新登入</string>
+</resources>

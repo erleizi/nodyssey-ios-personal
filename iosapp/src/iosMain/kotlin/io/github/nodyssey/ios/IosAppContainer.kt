@@ -56,6 +56,8 @@ import io.github.nodyssey.data.UserSpaceRepository
 import io.github.nodyssey.data.VoteRepository
 import io.github.nodyssey.data.account.AccountSettingsRepository
 import io.github.nodyssey.data.account.NetworkAccountSettingsRepository
+import io.github.nodyssey.data.attendance.AttendanceRepository
+import io.github.nodyssey.data.attendance.createAttendanceRepository
 import io.github.nodyssey.data.composer.CommentComposerRepository
 import io.github.nodyssey.data.composer.DefaultCommentComposerRepository
 import io.github.nodyssey.data.composer.DefaultPostComposerRepository
@@ -478,8 +480,12 @@ class IosAppContainer(
         )
     }
 
+    override val attendanceRepository: AttendanceRepository by lazy {
+        createAttendanceRepository(sessionRepository, profileRepository, personalFlowPreferences, jsonClient, dispatchers, clock, supportsAutomatic = true)
+    }
+
     override val assetsRepository: AssetsRepository by lazy {
-        NetworkAssetsRepository(profileRepository, creditRepository, jsonClient, dispatchers, clock)
+        NetworkAssetsRepository(profileRepository, attendanceRepository, jsonClient, dispatchers)
     }
 
     override val creditRepository: CreditRepository by lazy { NetworkCreditRepository(jsonClient, dispatchers) }

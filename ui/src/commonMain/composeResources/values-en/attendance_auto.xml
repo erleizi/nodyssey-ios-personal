@@ -1,0 +1,14 @@
+<resources>
+    <string name="attendance_auto_title">Automatic daily check-in</string>
+    <string name="attendance_auto_off">Off · This account only</string>
+    <string name="attendance_auto_fixed">This account · Fixed 5 chicken legs</string>
+    <string name="attendance_auto_random">This account · Random reward</string>
+    <string name="attendance_auto_choose">Choose how this account checks in</string>
+    <string name="attendance_auto_hint">Checked when you next open or return to the app, using Beijing time. No scheduled background check-ins.</string>
+    <string name="attendance_done">Checked in today</string>
+    <string name="attendance_unknown">Check-in status unknown · Check manually</string>
+    <string name="attendance_unconfirmed">Receipt unconfirmed · Check ledger; no resend</string>
+    <string name="attendance_refused">Check-in declined · Retry manually</string>
+    <string name="attendance_verification">Verification needed · Open site</string>
+    <string name="attendance_login">Session expired · Sign in</string>
+</resources>

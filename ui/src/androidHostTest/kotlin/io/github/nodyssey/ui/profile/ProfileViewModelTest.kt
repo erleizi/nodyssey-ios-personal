@@ -4,11 +4,14 @@ import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.data.AssetsRepository
 import io.github.nodyssey.data.AttendanceBoardEntry
 import io.github.nodyssey.data.AttendanceMode
-import io.github.nodyssey.data.AttendanceResult
-import io.github.nodyssey.data.AttendanceStatus
 import io.github.nodyssey.data.GrowthSnapshot
 import io.github.nodyssey.data.ProfileRepository
 import io.github.nodyssey.data.UserProfile
+import io.github.nodyssey.data.attendance.AttendanceAnswer
+import io.github.nodyssey.data.attendance.AttendanceOutcome
+import io.github.nodyssey.data.attendance.AttendanceOwner
+import io.github.nodyssey.data.attendance.AttendanceRepository
+import io.github.nodyssey.data.attendance.AttendanceStatus
 import io.github.nodyssey.data.session.FakeSessionCookieStore
 import io.github.nodyssey.data.session.SessionRepository
 import io.github.plaza.core.net.SessionCookies
@@ -19,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -63,6 +65,7 @@ class ProfileViewModelTest {
                         error = SiteException(SiteError.Network),
                     ),
                     assetsRepository = FakeAssetsRepository(),
+                    attendance = FakeAssetsRepository(),
                 )
 
             advanceUntilIdle()
@@ -93,6 +96,7 @@ class ProfileViewModelTest {
                         refreshGate = gate,
                     ),
                     assetsRepository = FakeAssetsRepository(),
+                    attendance = FakeAssetsRepository(),
                 )
 
             runCurrent()
@@ -125,6 +129,7 @@ class ProfileViewModelTest {
                         ),
                     ),
                     assetsRepository = assets,
+                    attendance = assets,
                 )
             advanceUntilIdle()
 
@@ -147,7 +152,7 @@ class ProfileViewModelTest {
     fun `signs in for the day from the profile state without navigation`() =
         runTest(dispatcher) {
             val assets =
-                FakeAssetsRepository(signInResult = AttendanceResult(gain = 6, message = "签到成功"))
+                FakeAssetsRepository(signInResult = AttendanceAnswer(AttendanceOutcome.SIGNED, 6))
             val viewModel =
                 ProfileViewModel(
                     session = SessionRepository(SessionCookies(NodeSeekSite.CONFIG, cookies)),
@@ -160,6 +165,7 @@ class ProfileViewModelTest {
                         ),
                     ),
                     assetsRepository = assets,
+                    attendance = assets,
                 )
             advanceUntilIdle()
 
@@ -174,41 +180,36 @@ class ProfileViewModelTest {
             assertFalse(viewModel.uiState.value.isSigningIn)
             assertEquals(true, viewModel.uiState.value.hasSignedInToday)
             assertEquals(6, viewModel.uiState.value.attendanceGain)
-            assertEquals("签到成功", viewModel.uiState.value.attendanceMessage)
+            assertEquals(AttendanceOutcome.SIGNED, viewModel.uiState.value.attendanceOutcome)
         }
 }
 
 private class FakeAssetsRepository(
     private val gain: Int? = null,
-    private val signInResult: AttendanceResult? = null,
-) : AssetsRepository {
-    private val status = MutableStateFlow<AttendanceStatus?>(null)
-    var refreshCount = 0
-        private set
+    private val signInResult: AttendanceAnswer? = null,
+) : AssetsRepository,
+    AttendanceRepository {
+    override val status = MutableStateFlow<AttendanceStatus?>(null)
     var signedInMode: AttendanceMode? = null
         private set
 
-    override fun observeAttendanceStatus(): StateFlow<AttendanceStatus?> = status
-
+    override val supportsAutomatic = false
+    override fun activeGeneration() = 0
+    override fun isCurrent(status: AttendanceStatus) = status.owner.generation == 0
+    override fun mode(uid: Long) = MutableStateFlow<AttendanceMode?>(null)
+    override suspend fun setMode(owner: AttendanceOwner, mode: AttendanceMode?) = false
+    override fun foreground(active: Boolean, scope: kotlinx.coroutines.CoroutineScope) = Unit
     override suspend fun growth(): GrowthSnapshot = error("Not used")
 
-    override suspend fun refreshAttendanceStatus(uid: Long): AttendanceStatus {
-        refreshCount++
-        return AttendanceStatus(
-            uid = uid,
-            date = TODAY,
-            hasSignedIn = gain != null,
-            gain = gain,
-        ).also { status.value = it }
-    }
+    override suspend fun check(owner: AttendanceOwner): AttendanceStatus = AttendanceStatus(
+        owner,
+        TODAY,
+        if (gain != null) AttendanceAnswer(AttendanceOutcome.SIGNED, gain) else AttendanceAnswer(AttendanceOutcome.UNSIGNED),
+    ).also { status.value = it }
 
-    override suspend fun signInForToday(mode: AttendanceMode): AttendanceResult {
+    override suspend fun manual(generation: Int, uid: Long?, mode: AttendanceMode): AttendanceStatus {
         signedInMode = mode
-        val result = requireNotNull(signInResult) { "Not used" }
-        // The real repository publishes today's receipt as part of signing in, and 账户与成长 reads
-        // the same flow — so does the screen under test.
-        status.value = AttendanceStatus(uid = 31037, date = TODAY, hasSignedIn = true, gain = result.gain)
-        return result
+        return AttendanceStatus(AttendanceOwner(requireNotNull(uid), generation), TODAY, requireNotNull(signInResult)).also { status.value = it }
     }
 
     override suspend fun attendanceBoard(page: Int): List<AttendanceBoardEntry> = error("Not used")

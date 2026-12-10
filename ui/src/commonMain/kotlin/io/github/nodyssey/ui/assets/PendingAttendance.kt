@@ -12,13 +12,18 @@ import io.github.nodyssey.data.AttendanceMode
  * restored with the back stack, and a restored key would sign in again every time the process came
  * back — a request that spends nothing but is still one the reader never asked for twice.
  */
-class PendingAttendance {
+class PendingAttendance(private val activeGeneration: () -> Int?) {
+    private var generation: Int? = null
     var pending: AttendanceMode? by mutableStateOf(null)
         private set
 
     fun offer(mode: AttendanceMode) {
-        pending = mode
+        generation = activeGeneration()
+        pending = mode.takeIf { generation != null }
     }
 
-    fun take(): AttendanceMode? = pending.also { pending = null }
+    fun take(): AttendanceMode? = pending?.takeIf { generation == activeGeneration() }.also {
+        pending = null
+        generation = null
+    }
 }

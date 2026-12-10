@@ -4,23 +4,18 @@ import io.github.nodyssey.core.LevelSpan
 import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.core.net.JsonSource
 import io.github.nodyssey.core.net.NodeSeekJsonClient
-import io.github.plaza.core.AppClock
+import io.github.nodyssey.data.attendance.AttendanceOutcome
+import io.github.nodyssey.data.attendance.AttendanceOwner
+import io.github.nodyssey.data.attendance.AttendanceRepository
 import io.github.plaza.core.AppDispatchers
 import io.github.plaza.core.net.SiteError
 import io.github.plaza.core.net.SiteException
 import io.github.plaza.core.runCatchingExceptCancellation
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlin.time.Instant
 
 /**
  * A daily allowance, as `/progress` shows it: how much of today's cap has been earned.
@@ -44,6 +39,7 @@ data class DailyQuota(
  * [levelSpan], null only when the account's level is unknown.
  */
 data class GrowthSnapshot(
+    val uid: Long,
     val level: Int?,
     val chickenCount: Int?,
     val starCount: Int?,
@@ -53,25 +49,6 @@ data class GrowthSnapshot(
     val commentQuota: DailyQuota,
     val attendanceQuota: DailyQuota,
     val feedingQuota: DailyQuota,
-)
-
-/** The outcome of signing in for the day: the site answers with a sentence and a chicken count. */
-data class AttendanceResult(
-    val gain: Int?,
-    val message: String?,
-)
-
-/**
- * The signed-in account's attendance receipt for one NodeSeek calendar day.
- *
- * [date] is that day in the site's zone, and it is what makes the receipt cacheable: without it a
- * "已签到" read from yesterday is indistinguishable from one taken a minute ago.
- */
-data class AttendanceStatus(
-    val uid: Long,
-    val date: LocalDate,
-    val hasSignedIn: Boolean,
-    val gain: Int? = null,
 )
 
 /**
@@ -94,22 +71,7 @@ data class AttendanceBoardEntry(
 )
 
 interface AssetsRepository {
-    /** Shared so “我的” and “账户与成长” cannot disagree after a sign-in. */
-    fun observeAttendanceStatus(): Flow<AttendanceStatus?>
-
     suspend fun growth(): GrowthSnapshot
-
-    /**
-     * Checks the account's own ledger without performing the sign-in write.
-     *
-     * A "已签到" receipt already held for today is returned as-is rather than re-read: signing in is
-     * one-way within a NodeSeek day, so that answer cannot go stale before the date rolls over, and
-     * re-reading it costs up to ten ledger pages. An unsigned day is always re-checked — that one
-     * can change from anywhere, including the site itself.
-     */
-    suspend fun refreshAttendanceStatus(uid: Long): AttendanceStatus
-
-    suspend fun signInForToday(mode: AttendanceMode): AttendanceResult
 
     /** Today's sign-in board, ranked by gain. */
     suspend fun attendanceBoard(page: Int = 1): List<AttendanceBoardEntry>
@@ -117,15 +79,11 @@ interface AssetsRepository {
 
 class NetworkAssetsRepository(
     private val profileRepository: ProfileRepository,
-    private val creditRepository: CreditRepository,
+    private val attendance: AttendanceRepository,
     private val jsonSource: JsonSource,
     private val dispatchers: AppDispatchers,
-    private val clock: AppClock,
 ) : AssetsRepository {
     private val json = Json { ignoreUnknownKeys = true }
-    private val attendanceStatus = MutableStateFlow<AttendanceStatus?>(null)
-
-    override fun observeAttendanceStatus(): Flow<AttendanceStatus?> = attendanceStatus.asStateFlow()
 
     /**
      * The account, plus today's four allowances.
@@ -136,10 +94,11 @@ class NetworkAssetsRepository(
      */
     override suspend fun growth(): GrowthSnapshot = coroutineScope {
         val progressAsync = async { runCatchingExceptCancellation { progressToday() }.getOrNull() }
-        val attendanceAsync = async { runCatchingExceptCancellation { attendanceQuotaToday() }.getOrNull() }
+        val generation = attendance.activeGeneration()
         val profile = profileRepository.profile()
         val progress = progressAsync.await()
         GrowthSnapshot(
+            uid = profile.uid,
             level = profile.rank,
             chickenCount = profile.chickenCount,
             starCount = profile.starCount,
@@ -156,7 +115,15 @@ class NetworkAssetsRepository(
                 used = progress?.commentCount,
                 total = progress?.commentCap ?: COMMENT_QUOTA_TOTAL,
             ),
-            attendanceQuota = attendanceAsync.await() ?: DailyQuota(null, null),
+            attendanceQuota = runCatchingExceptCancellation {
+                generation?.let { attendance.check(AttendanceOwner(profile.uid, it)) }?.let { status ->
+                    when (status.answer.outcome) {
+                        AttendanceOutcome.SIGNED -> DailyQuota(status.answer.gain, status.answer.gain)
+                        AttendanceOutcome.UNSIGNED -> DailyQuota(0, ATTENDANCE_QUOTA_NOMINAL)
+                        else -> null
+                    }
+                }
+            }.getOrNull() ?: DailyQuota(null, null),
             feedingQuota = DailyQuota(used = progress?.freeLikeUsed, total = progress?.freeLikeCap),
         )
     }
@@ -182,140 +149,6 @@ class NetworkAssetsRepository(
                 freeLikeCap = root.int("maxFreeLike"),
             )
         }
-    }
-
-    /**
-     * Today's sign-in allowance, which the site draws as a bar that is either empty or full.
-     *
-     * There is no cap to fill towards: signing in pays a variable roll, so the site fills the bar to
-     * whatever was earned and shows a nominal 20 while unsigned. That is reproduced here rather than
-     * invented — `gain / gain` after signing in, `0 / 20` before.
-     *
-     * The record is also the cheap answer to "did I sign in today" — one request against the ten
-     * [attendanceGainToday] may spend — so the shared attendance state is updated from it in passing.
-     * A silent record is not taken as proof of an unsigned day, though: only `record: null` on an
-     * unsigned account has been seen live, so the ledger scan still gets to disagree.
-     */
-    private suspend fun attendanceQuotaToday(): DailyQuota {
-        val gain = attendanceRecordToday() ?: attendanceGainToday()
-        profileRepository.selfUid.value?.let { uid ->
-            attendanceStatus.value =
-                AttendanceStatus(
-                    uid = uid,
-                    date = clock.nowMillis().toDate(),
-                    hasSignedIn = gain != null,
-                    gain = gain,
-                )
-        }
-        return if (gain != null) {
-            DailyQuota(used = gain, total = gain)
-        } else {
-            DailyQuota(used = 0, total = ATTENDANCE_QUOTA_NOMINAL)
-        }
-    }
-
-    /**
-     * Today's own sign-in, from the board payload's `record` — the account's row rather than the page
-     * of rows, which is what `/progress` reads and why the board is requested at all here.
-     *
-     * `record: null` is the site's unsigned answer (verified live on 2026-08-02, against an account
-     * that had not signed in).
-     */
-    private suspend fun attendanceRecordToday(): Int? {
-        val body =
-            jsonSource.getJson(
-                path = NodeSeekJsonClient.attendanceBoardPath(1),
-                referer = NodeSeekSite.BASE_URL + "/board",
-            )
-        return withContext(dispatchers.default) {
-            val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
-            (root?.get("record") as? JsonObject)?.int("gain", "amount")
-        }
-    }
-
-    override suspend fun signInForToday(mode: AttendanceMode): AttendanceResult {
-        val response =
-            jsonSource.postJson(
-                path = NodeSeekJsonClient.attendancePath(mode.wireValue),
-                referer = NodeSeekSite.BASE_URL + "/",
-            )
-        val result = withContext(dispatchers.default) {
-            /*
-             * The body is read before the status, and deliberately so: a repeat sign-in is answered
-             * with **HTTP 500** plus `{"success":false,"message":"今天已完成签到…"}` (verified on the
-             * live site). That sentence is the answer the user needs, so any parseable payload with a
-             * message wins over the status code; the status only matters once the body says nothing.
-             */
-            val root = runCatching { json.parseToJsonElement(response.body) as? JsonObject }.getOrNull()
-            val message = root?.text("message", "msg", "info")
-            // A bare `{"success":false}` is a refusal, not an answer: without the site's sentence
-            // there is nothing to show, so it falls through to the status-code handling below.
-            if (root != null && (message != null || root.bool("success") == true)) {
-                return@withContext AttendanceResult(
-                    // `current`/`coin` deliberately excluded: those carry the account balance, and
-                    // showing 4071 as today's gain would be worse than showing nothing.
-                    gain = root.int("gain", "amount"),
-                    message = message,
-                )
-            }
-            if (response.code == 401 || response.code == 403) {
-                throw SiteException(SiteError.LoginRequired)
-            }
-            if (!response.isSuccessful) throw SiteException(SiteError.Http(response.code))
-            throw SiteException(SiteError.Unparsable)
-        }
-        profileRepository.selfUid.value?.let { uid ->
-            val resolvedGain =
-                result.gain
-                    ?: runCatchingExceptCancellation {
-                        attendanceGainToday()
-                    }.getOrNull()
-            attendanceStatus.value =
-                AttendanceStatus(
-                    uid = uid,
-                    date = clock.nowMillis().toDate(),
-                    hasSignedIn = true,
-                    gain = resolvedGain,
-                )
-        }
-        return result
-    }
-
-    override suspend fun refreshAttendanceStatus(uid: Long): AttendanceStatus {
-        val today = clock.nowMillis().toDate()
-        attendanceStatus.value?.let { cached ->
-            if (cached.uid == uid && cached.date == today && cached.hasSignedIn) return cached
-        }
-        val gain = attendanceGainToday()
-        return AttendanceStatus(
-            uid = uid,
-            date = today,
-            hasSignedIn = gain != null,
-            gain = gain,
-        ).also { attendanceStatus.value = it }
-    }
-
-    /**
-     * The public board has thousands of rows and cannot identify an arbitrary account cheaply. The
-     * signed-in account's own credit ledger is newest-first, so one page normally answers the question;
-     * another page is requested only while the oldest returned row is still from today.
-     */
-    private suspend fun attendanceGainToday(): Int? {
-        val today = clock.nowMillis().toDate()
-        for (page in 1..MAX_ATTENDANCE_LEDGER_PAGES) {
-            val entries = creditRepository.page(page).entries
-            entries
-                .firstOrNull { entry ->
-                    entry.dateInNodeSeekZone() == today &&
-                        ATTENDANCE_REASON in entry.reason &&
-                        CHICKEN_REASON in entry.reason
-                }?.let { return it.change }
-            if (entries.isEmpty()) return null
-            val oldestDate =
-                entries.mapNotNull(CreditEntry::dateInNodeSeekZone).minOrNull() ?: return null
-            if (oldestDate < today) return null
-        }
-        return null
     }
 
     override suspend fun attendanceBoard(page: Int): List<AttendanceBoardEntry> {
@@ -362,24 +195,5 @@ class NetworkAssetsRepository(
 
         /** What the site's own bar shows for an unsigned day — a placeholder, not a real cap. */
         const val ATTENDANCE_QUOTA_NOMINAL = 20
-        const val MAX_ATTENDANCE_LEDGER_PAGES = 10
-        const val ATTENDANCE_REASON = "签到收益"
-        const val CHICKEN_REASON = "鸡腿"
     }
 }
-
-/**
- * Which NodeSeek day a ledger row belongs to.
- *
- * Asia/Shanghai rather than the device's zone, and that is the whole point of this helper: "已签到"
- * is a fact about the site's calendar day, so a phone in UTC−7 must not decide the streak reset
- * happened seven hours early. The ledger *screen* deliberately does the opposite and formats in the
- * reader's zone — see [CreditEntry].
- */
-private fun CreditEntry.dateInNodeSeekZone(): LocalDate? =
-    createdAtMillis?.let { it.toDate() }
-
-private fun Long.toDate(): LocalDate =
-    Instant.fromEpochMilliseconds(this).toLocalDateTime(NODESEEK_ZONE).date
-
-private val NODESEEK_ZONE: TimeZone = TimeZone.of("Asia/Shanghai")

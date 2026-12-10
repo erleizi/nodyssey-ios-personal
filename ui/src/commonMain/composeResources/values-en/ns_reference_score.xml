@@ -1,0 +1,43 @@
+<resources>
+    <string name="ns_badge">NS score</string>
+    <string name="ns_badge_value">NS %1$d</string>
+    <string name="ns_author_card">Author card</string>
+    <string name="ns_home">Profile</string>
+    <string name="ns_summary">NS reference score %1$d/100</string>
+    <string name="ns_stability">Stability C %1$d ↑</string>
+    <string name="ns_anomaly">Deviation R %1$s ↓</string>
+    <string name="ns_disclaimer">High deviation is not evidence of wrongdoing. This is not a safety probability or a guarantee of a trade or anyone’s credit.</string>
+    <string name="ns_why">Why %1$d?</string>
+    <string name="ns_source_action">View basis</string>
+    <string name="ns_collapse">Hide details</string>
+    <string name="ns_no_score">Insufficient public data; no score</string>
+    <string name="ns_missing">Missing: %1$s</string>
+    <string name="ns_invalid">Invalid: %1$s</string>
+    <string name="ns_date_bad">Registration time is invalid or in the future; only valid site-supplied days may replace it.</string>
+    <string name="ns_days">Days since registration</string>
+    <string name="ns_level">Level</string>
+    <string name="ns_legs">Cumulative chicken legs</string>
+    <string name="ns_stars">Stardust</string>
+    <string name="ns_posts">Topics</string>
+    <string name="ns_comments">Comments</string>
+    <string name="ns_joined">Joined %1$s days ago</string>
+    <string name="ns_origin">Model %1$s · NodeSeek Pro Max 2.6.18 · by 用蚊香买榄菊 · GPL-3.0 · Greasy Fork #605053</string>
+    <string name="ns_basis">Source: this author’s public NodeSeek profile. The model references 699 activity-filtered samples, not a validation of fraud probabilities.</string>
+    <string name="ns_elapsed">created_at · complete elapsed 24-hour periods</string>
+    <string name="ns_fallback">days · site-supplied duration</string>
+    <string name="ns_c_parts">C = base 50 + age %1$d + level %2$d + stardust %3$d + milestones %4$d + tenure %5$d (cap 100)</string>
+    <string name="ns_r_rate">%1$s: %2$s/day; level range %3$s–%4$s; deviation +%5$s</string>
+    <string name="ns_r_parts">R = sum of deviations × (2 − %1$s) + combo %2$d + new-account combo %3$d (cap 100)</string>
+    <string name="ns_s_parts">S = round(clamp(%1$d − 0.6 × %2$s, 0, 100)) = %3$d</string>
+    <string name="ns_band">Upstream model risk band: %1$s (%2$d–%3$d points)</string>
+    <string name="ns_band_0">Very high</string>
+    <string name="ns_band_15">High</string>
+    <string name="ns_band_30">Moderate</string>
+    <string name="ns_band_45">Mild</string>
+    <string name="ns_band_60">Low</string>
+    <string name="ns_band_75">Very low</string>
+    <string name="ns_band_90">Near zero</string>
+    <string name="ns_low_warning">Low activity may simply reflect reading without posting or limited records, not ill intent.</string>
+    <string name="ns_legs_warning">Over 50 chicken legs per day: check rewards and counting rules; this does not establish a violation.</string>
+    <string name="ns_combo_warning">High-frequency combinations need context; they do not establish wrongdoing.</string>
+</resources>

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -49,8 +51,11 @@ import io.github.nodyssey.data.NotificationTab
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.action_back
 import io.github.nodyssey.ui.resources.action_close
+import io.github.nodyssey.ui.resources.action_collapse
+import io.github.nodyssey.ui.resources.action_expand
 import io.github.nodyssey.ui.resources.history_section_yesterday
 import io.github.nodyssey.ui.resources.inbox_by_date
+import io.github.nodyssey.ui.resources.inbox_by_topic
 import io.github.nodyssey.ui.resources.inbox_date_groups
 import io.github.nodyssey.ui.resources.inbox_days_ago
 import io.github.nodyssey.ui.resources.inbox_hours_ago
@@ -65,6 +70,9 @@ import io.github.nodyssey.ui.resources.inbox_reply_mention
 import io.github.nodyssey.ui.resources.inbox_short_date
 import io.github.nodyssey.ui.resources.inbox_time_details
 import io.github.nodyssey.ui.resources.inbox_title
+import io.github.nodyssey.ui.resources.inbox_topic_floor
+import io.github.nodyssey.ui.resources.inbox_topic_groups
+import io.github.nodyssey.ui.resources.inbox_topic_summary
 import io.github.nodyssey.ui.resources.inbox_unread
 import io.github.nodyssey.ui.resources.inbox_view_time
 import io.github.nodyssey.ui.resources.notification_unknown_thread
@@ -79,6 +87,7 @@ import io.github.plaza.designsys.theme.IosReadingCardDefaults
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.TABULAR_FIGURES
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,23 +136,60 @@ internal fun InboxSegments(tabs: List<NotificationTab>, page: Int, counts: Notif
     }
 }
 
+internal enum class InboxOrder(val heading: StringResource, val action: StringResource) {
+    RECENT(Res.string.inbox_recent_notifications, Res.string.inbox_recent_order),
+    DATE(Res.string.inbox_date_groups, Res.string.inbox_by_date),
+    TOPIC(Res.string.inbox_topic_groups, Res.string.inbox_by_topic),
+}
+
 @Composable
-internal fun NotificationOrder(groupByDate: Boolean, onToggle: () -> Unit) {
+internal fun NotificationOrder(order: InboxOrder, onSelect: (InboxOrder) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SectionLabel(
-            text = stringResource(if (groupByDate) Res.string.inbox_date_groups else Res.string.inbox_recent_notifications),
+            text = stringResource(order.heading),
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             contentPadding = PaddingValues(horizontal = Spacing.sm),
         )
-        TextButton(onClick = onToggle) {
-            Text(stringResource(if (groupByDate) Res.string.inbox_recent_order else Res.string.inbox_by_date), style = MaterialTheme.typography.labelMedium)
+        // Keep the old recent/date shortcuts one tap apart in either direction.
+        InboxOrder.entries.filterNot { it == order }.forEach { target ->
+            TextButton(onClick = { onSelect(target) }) {
+                Text(stringResource(target.action), style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }
 
 @Composable
-internal fun RefinedNotificationRow(item: ForumNotification, nowMillis: Long, onClick: () -> Unit) {
+internal fun NotificationTopicHeader(topic: NotificationListRow.Topic, expanded: Boolean, onToggle: () -> Unit) {
+    GroupedListItem(
+        first = true,
+        last = true,
+        standaloneShape = IosReadingCardDefaults.shape,
+        contentPadding = IosReadingCardDefaults.contentPadding,
+        onClick = onToggle,
+        headlineContent = {
+            Text(
+                topic.title ?: stringResource(Res.string.notification_unknown_thread),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(stringResource(Res.string.inbox_topic_summary, topic.postId, topic.count, topic.unread))
+        },
+        trailingContent = {
+            Icon(
+                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                stringResource(if (expanded) Res.string.action_collapse else Res.string.action_expand),
+            )
+        },
+    )
+}
+
+@Composable
+internal fun RefinedNotificationRow(item: ForumNotification, nowMillis: Long, inTopic: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val kind = when {
         item.isReply && item.isMention -> InboxInteraction.ReplyMention
@@ -160,9 +206,9 @@ internal fun RefinedNotificationRow(item: ForumNotification, nowMillis: Long, on
     GroupedListItem(
         first = true,
         last = true,
-        enabled = item.postId != null,
+        enabled = item.targetPostId != null,
         onClick = onClick,
-        modifier = Modifier.semantics { if (item.isUnread) stateDescription = unread },
+        modifier = Modifier.padding(start = if (inTopic) Spacing.md else 0.dp).semantics { if (item.isUnread) stateDescription = unread },
         standaloneShape = IosReadingCardDefaults.shape,
         contentPadding = IosReadingCardDefaults.contentPadding,
         leadingContent = {
@@ -182,8 +228,13 @@ internal fun RefinedNotificationRow(item: ForumNotification, nowMillis: Long, on
             }
         },
         supportingContent = {
+            val floor = item.floor?.takeIf { inTopic && it.isNotBlank() }
             Text(
-                text = item.threadTitle?.takeIf(String::isNotBlank) ?: stringResource(Res.string.notification_unknown_thread),
+                text = if (floor != null) {
+                    stringResource(Res.string.inbox_topic_floor, floor)
+                } else {
+                    item.threadTitle?.takeIf(String::isNotBlank) ?: stringResource(Res.string.notification_unknown_thread)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -197,7 +248,7 @@ internal fun RefinedNotificationRow(item: ForumNotification, nowMillis: Long, on
 }
 
 private enum class InboxInteraction(
-    val action: org.jetbrains.compose.resources.StringResource,
+    val action: StringResource,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
     Mention(Res.string.inbox_mention, PlazaIcons.AlternateEmail),

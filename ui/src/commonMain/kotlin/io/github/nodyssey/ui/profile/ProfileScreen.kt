@@ -73,23 +73,28 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.data.AttendanceMode
+import io.github.nodyssey.data.attendance.AttendanceOutcome
+import io.github.nodyssey.data.attendance.AttendanceOwner
 import io.github.nodyssey.ui.common.AttendanceBoardDialog
 import io.github.nodyssey.ui.common.AttendanceModeDialog
+import io.github.nodyssey.ui.common.AutoAttendanceControl
 import io.github.nodyssey.ui.common.LevelProgressLine
 import io.github.nodyssey.ui.common.MediumButton
 import io.github.nodyssey.ui.common.SiteErrorSnackbar
 import io.github.nodyssey.ui.common.SiteErrorState
 import io.github.nodyssey.ui.common.UpdateDot
 import io.github.nodyssey.ui.common.describedAsLoading
+import io.github.nodyssey.ui.common.problemLabel
 import io.github.nodyssey.ui.common.siteName
 import io.github.nodyssey.ui.common.withoutBottom
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.assets_signed_in
 import io.github.nodyssey.ui.resources.assets_signing_in
+import io.github.nodyssey.ui.resources.attendance_done
 import io.github.nodyssey.ui.resources.profile_attendance_board
 import io.github.nodyssey.ui.resources.profile_attendance_checking
-import io.github.nodyssey.ui.resources.profile_attendance_done
 import io.github.nodyssey.ui.resources.profile_attendance_modes
 import io.github.nodyssey.ui.resources.profile_attendance_title
 import io.github.nodyssey.ui.resources.profile_chicken
@@ -191,6 +196,7 @@ fun ProfileRoute(
         onAttendance = viewModel::requestAttendance,
         onSignInForToday = viewModel::signInForToday,
         onDismissAttendanceChooser = viewModel::dismissAttendanceChooser,
+        onSetAutoMode = viewModel::setAutoMode,
         onAttendanceFailureShown = viewModel::attendanceFailureShown,
         onAttendanceBoard = viewModel::openAttendanceBoard,
         onDismissAttendanceBoard = viewModel::dismissAttendanceBoard,
@@ -247,6 +253,7 @@ fun ProfileScreen(
     hasAppUpdate: Boolean = false,
     onSignInForToday: (AttendanceMode) -> Unit = {},
     onDismissAttendanceChooser: () -> Unit = {},
+    onSetAutoMode: (AttendanceOwner, AttendanceMode?) -> Unit = { _, _ -> },
     onAttendanceFailureShown: () -> Unit = {},
     onDismissAttendanceBoard: () -> Unit = {},
     onRetryAttendanceBoard: () -> Unit = {},
@@ -340,7 +347,14 @@ fun ProfileScreen(
                 )
             }
             item(key = "attendance") {
-                AttendanceBanner(state, onAttendance, onAttendanceBoard)
+                val action = when (state.attendanceOutcome) {
+                    AttendanceOutcome.VERIFICATION_REQUIRED -> ({ onVerify(NodeSeekSite.BASE_URL + "/board") })
+                    AttendanceOutcome.LOGIN_REQUIRED -> onSignIn
+                    AttendanceOutcome.UNCONFIRMED, AttendanceOutcome.UNKNOWN -> destinations.credit
+                    else -> onAttendance
+                }
+                AttendanceBanner(state, action, onAttendanceBoard)
+                if (state.autoAvailable) state.owner?.let { AutoAttendanceControl(it, state.autoMode, onSetAutoMode) }
             }
             profileSections(destinations).forEach { section ->
                 when {
@@ -604,10 +618,9 @@ private fun AttendanceBanner(
 
                         done ->
                             state.attendanceGain?.let { stringResource(Res.string.assets_signed_in, it) }
-                                ?: state.attendanceMessage
-                                ?: stringResource(Res.string.profile_attendance_done)
+                                ?: stringResource(Res.string.attendance_done)
 
-                        else -> stringResource(Res.string.profile_attendance_title)
+                        else -> stringResource(state.attendanceOutcome.problemLabel() ?: Res.string.profile_attendance_title)
                     },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     maxLines = 2,
@@ -616,7 +629,7 @@ private fun AttendanceBanner(
                 val subtitle =
                     when {
                         state.isAttendanceUnknown -> stringResource(Res.string.profile_attendance_checking)
-                        !done && !state.isSigningIn -> stringResource(Res.string.profile_attendance_modes)
+                        !done && !state.isSigningIn && state.attendanceOutcome.problemLabel() == null -> stringResource(Res.string.profile_attendance_modes)
                         else -> null
                     }
                 subtitle?.let {

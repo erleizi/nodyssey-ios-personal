@@ -1,0 +1,43 @@
+<resources>
+    <string name="ns_badge">NS 评分</string>
+    <string name="ns_badge_value">NS %1$d</string>
+    <string name="ns_author_card">作者名片</string>
+    <string name="ns_home">个人主页</string>
+    <string name="ns_summary">NS 参考分 %1$d/100</string>
+    <string name="ns_stability">稳定度 C %1$d ↑</string>
+    <string name="ns_anomaly">异常度 R %1$s ↓</string>
+    <string name="ns_disclaimer">R 高不等于违规。分数不是安全概率，也不为交易或信用作担保。</string>
+    <string name="ns_why">为什么是 %1$d？</string>
+    <string name="ns_source_action">查看依据</string>
+    <string name="ns_collapse">收起明细</string>
+    <string name="ns_no_score">公开资料不完整，暂不评分</string>
+    <string name="ns_missing">缺少%1$s</string>
+    <string name="ns_invalid">%1$s数据无效</string>
+    <string name="ns_date_bad">注册日期无效或在未来；只有站点提供有效天数才可回退。</string>
+    <string name="ns_days">注册天数</string>
+    <string name="ns_level">等级</string>
+    <string name="ns_legs">累计鸡腿</string>
+    <string name="ns_stars">星辰</string>
+    <string name="ns_posts">主题帖</string>
+    <string name="ns_comments">评论</string>
+    <string name="ns_joined">加入 %1$s 天</string>
+    <string name="ns_origin">模型 %1$s · NodeSeek Pro Max 2.6.18 · 作者：用蚊香买榄菊 · GPL-3.0 · Greasy Fork #605053</string>
+    <string name="ns_basis">来源：NodeSeek 本人的公开资料；模型以 699 份筛选过活跃度的样本为参考，并非诈骗概率验证。</string>
+    <string name="ns_elapsed">created_at · 已过完整 24 小时</string>
+    <string name="ns_fallback">days · 站点天数</string>
+    <string name="ns_c_parts">C = 基础 50 + 年龄 %1$d + 等级 %2$d + 星辰 %3$d + 里程碑 %4$d + 长期参与 %5$d（上限 100）</string>
+    <string name="ns_r_rate">%1$s：日均 %2$s，同级区间 %3$s–%4$s，偏差 +%5$s</string>
+    <string name="ns_r_parts">R = 各项偏差之和 × (2 − %1$s) + 组合 %2$d + 新号组合 %3$d（上限 100）</string>
+    <string name="ns_s_parts">S = round(clamp(%1$d − 0.6 × %2$s, 0, 100)) = %3$d</string>
+    <string name="ns_band">上游模型的风险分档：%1$s（%2$d–%3$d 分）</string>
+    <string name="ns_band_0">极高</string>
+    <string name="ns_band_15">高</string>
+    <string name="ns_band_30">中度</string>
+    <string name="ns_band_45">轻度</string>
+    <string name="ns_band_60">低</string>
+    <string name="ns_band_75">极低</string>
+    <string name="ns_band_90">近零</string>
+    <string name="ns_low_warning">低活跃也可能只是潜水或记录不足，不代表恶意。</string>
+    <string name="ns_legs_warning">日均鸡腿超过 50：可核对奖励来源和统计口径，不能据此认定违规。</string>
+    <string name="ns_combo_warning">高频组合需要结合内容理解，不据此定性。</string>
+</resources>

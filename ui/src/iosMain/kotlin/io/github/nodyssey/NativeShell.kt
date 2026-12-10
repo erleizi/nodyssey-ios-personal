@@ -52,6 +52,8 @@ import platform.Foundation.NSURL
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationState
+import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIGestureRecognizer
 import platform.UIKit.UIGestureRecognizerDelegateProtocol
 import platform.UIKit.UIImage
@@ -146,7 +148,7 @@ private class NativeShell(
         )[NotificationsViewModel::class]
     private val homeFeedStates = HomeFeedStates()
     private val pendingComposerShare = PendingComposerShare()
-    private val pendingAttendance = PendingAttendance()
+    private val pendingAttendance = PendingAttendance(container.attendanceRepository::activeGeneration)
     private var homeReselectRequests by mutableIntStateOf(0)
 
     private val stacks: Map<TopLevelDestination, NavBackStack<NavKey>> =
@@ -251,6 +253,7 @@ private class NativeShell(
             }
         }
         observeSettings()
+        observeAttendance()
         observeNotifications()
     }
 
@@ -382,6 +385,19 @@ private class NativeShell(
         val controller = onboarding ?: return
         onboarding = null
         controller.dismissViewControllerAnimated(!reducedMotion(), completion = null)
+    }
+
+    private fun observeAttendance() {
+        val attendance = container.attendanceRepository
+        val center = NSNotificationCenter.defaultCenter
+        center.addObserverForName(UIApplicationDidBecomeActiveNotification, null, NSOperationQueue.mainQueue) { _ ->
+            attendance.foreground(true, scope)
+        }
+        center.addObserverForName(UIApplicationWillResignActiveNotification, null, NSOperationQueue.mainQueue) { _ ->
+            attendance.foreground(false, scope)
+        }
+        // The suspend setup can finish after didBecomeActive, including on a cold launch into Home.
+        attendance.foreground(UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive, scope)
     }
 
     private fun observeNotifications() {

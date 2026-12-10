@@ -339,6 +339,7 @@ fun UserSpaceScreen(
                     SpaceTabPage(
                         tab = tabs[index],
                         state = state,
+                        onRetryProfile = onRetryProfile,
                         topics = topics,
                         comments = comments,
                         collections = collections,
@@ -579,6 +580,7 @@ private fun SpaceTabs(
 @Composable
 private fun SpaceTabPage(
     tab: SpaceTab,
+    onRetryProfile: () -> Unit,
     state: UserSpaceUiState,
     topics: Flow<PagingData<SpacePost>>,
     comments: Flow<PagingData<SpaceComment>>,
@@ -600,6 +602,7 @@ private fun SpaceTabPage(
     ) {
         spaceTabContent(
             tab = tab,
+            onRetryProfile = onRetryProfile,
             state = state,
             topics = topicItems,
             comments = commentItems,
@@ -615,6 +618,7 @@ private fun SpaceTabPage(
 
 private fun LazyListScope.spaceTabContent(
     tab: SpaceTab,
+    onRetryProfile: () -> Unit,
     state: UserSpaceUiState,
     topics: LazyPagingItems<SpacePost>?,
     comments: LazyPagingItems<SpaceComment>?,
@@ -626,7 +630,12 @@ private fun LazyListScope.spaceTabContent(
     onVerify: (String) -> Unit,
 ) {
     when (tab) {
-        SpaceTab.GENERAL -> item(key = "readme") { ReadmeCard(state, onLinkClick) }
+        SpaceTab.GENERAL -> {
+            state.nsReference?.let { reference ->
+                item(key = "ns-reference") { NsReferenceCard(reference = reference, onRetry = onRetryProfile) }
+            }
+            item(key = "readme") { ReadmeCard(state, onLinkClick) }
+        }
 
         SpaceTab.TOPICS ->
             spaceListTab(

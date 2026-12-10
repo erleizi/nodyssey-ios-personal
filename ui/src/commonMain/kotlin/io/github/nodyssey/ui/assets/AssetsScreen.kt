@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.data.AttendanceMode
 import io.github.nodyssey.data.DailyQuota
+import io.github.nodyssey.data.attendance.AttendanceOutcome
 import io.github.nodyssey.ui.common.AttendanceBoardDialog
 import io.github.nodyssey.ui.common.AttendanceModeDialog
 import io.github.nodyssey.ui.common.GrowthProgressBar
@@ -45,7 +46,9 @@ import io.github.nodyssey.ui.common.SiteErrorState
 import io.github.nodyssey.ui.common.SpendConfirmDialog
 import io.github.nodyssey.ui.common.SpendDetail
 import io.github.nodyssey.ui.common.describedAsLoading
+import io.github.nodyssey.ui.common.problemLabel
 import io.github.nodyssey.ui.common.webViewUrl
+import io.github.nodyssey.ui.profile.RefreshOnReturnToForeground
 import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.action_back
 import io.github.nodyssey.ui.resources.assets_board
@@ -67,6 +70,7 @@ import io.github.nodyssey.ui.resources.assets_signed_in
 import io.github.nodyssey.ui.resources.assets_signing_in
 import io.github.nodyssey.ui.resources.assets_stars
 import io.github.nodyssey.ui.resources.assets_title
+import io.github.nodyssey.ui.resources.attendance_done
 import io.github.nodyssey.ui.resources.credit_level
 import io.github.nodyssey.ui.resources.invite_balance_after
 import io.github.nodyssey.ui.resources.invite_caution
@@ -114,13 +118,14 @@ fun AssetsRoute(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    RefreshOnReturnToForeground(viewModel::refresh)
     AssetsScreen(
         state = state,
         onBack = onBack,
         onRetry = viewModel::refresh,
         onRequestAttendance = viewModel::requestAttendance,
         onDismissAttendanceChooser = viewModel::dismissAttendanceChooser,
-        onSignInForToday = viewModel::signInForToday,
+        onSignInForToday = viewModel::confirmAttendance,
         onOpenBoard = viewModel::openBoard,
         onDismissBoard = viewModel::dismissBoard,
         onRetryBoard = viewModel::loadBoard,
@@ -237,7 +242,12 @@ fun AssetsScreen(
             SectionLabel(stringResource(Res.string.assets_daily_title))
             DailyQuotaCard(
                 state = state,
-                onRequestAttendance = onRequestAttendance,
+                onRequestAttendance = when (state.attendanceOutcome) {
+                    AttendanceOutcome.LOGIN_REQUIRED -> onSignIn
+                    AttendanceOutcome.VERIFICATION_REQUIRED -> ({ onOpenBrowser(NodeSeekSite.BASE_URL + "/board") })
+                    AttendanceOutcome.UNCONFIRMED, AttendanceOutcome.UNKNOWN -> onChickenLedger
+                    else -> onRequestAttendance
+                },
             )
             // 邀请购码住在社区工具里，和站点的入口位置一致；这里不再重复一份。
             GroupedRow(
@@ -470,11 +480,14 @@ private fun AttendanceRow(
     state: AssetsUiState,
     onRequestAttendance: () -> Unit,
 ) {
+    val problem = state.attendanceOutcome.problemLabel()
     GroupedListItem(
         first = false,
         last = true,
         headlineContent = { Text(stringResource(Res.string.assets_quota_attendance)) },
-        trailingContent = { AttendanceState(state, onRequestAttendance) },
+        onClick = if (problem != null) onRequestAttendance else null,
+        supportingContent = if (problem == null) null else ({ Text(stringResource(problem)) }),
+        trailingContent = if (problem == null) ({ AttendanceState(state, onRequestAttendance) }) else null,
     )
 }
 
@@ -498,8 +511,7 @@ private fun AttendanceState(
                 TonalTag(
                     text =
                     state.attendanceGain?.let { stringResource(Res.string.assets_signed_in, it) }
-                        ?: state.attendanceMessage
-                        ?: state.attendanceQuota.label(),
+                        ?: stringResource(Res.string.attendance_done),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     icon = Icons.Default.Check,

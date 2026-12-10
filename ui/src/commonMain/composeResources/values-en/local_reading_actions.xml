@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_search_open">Search browsing history</string>
+    <string name="history_search_close">Close history search</string>
+    <string name="history_search_hint">Post title, author or board</string>
+    <string name="history_search_empty">No matching history</string>
+    <string name="history_search_empty_hint">Try another term. Clearing your search will not delete your history.</string>
+    <string name="thread_reply_receipt">Reply posted</string>
+    <string name="thread_reply_receipt_view">View reply</string>
+</resources>

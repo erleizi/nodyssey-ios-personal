@@ -2,6 +2,7 @@ package io.github.nodyssey.ui.postdetail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,6 +155,7 @@ import io.github.nodyssey.ui.resources.chicken_dialog_title
 import io.github.nodyssey.ui.resources.dislike_dialog_body
 import io.github.nodyssey.ui.resources.dislike_dialog_confirm
 import io.github.nodyssey.ui.resources.dislike_dialog_title
+import io.github.nodyssey.ui.resources.ns_author_card
 import io.github.nodyssey.ui.resources.page_jump_at_page
 import io.github.nodyssey.ui.resources.page_jump_at_page_floor
 import io.github.nodyssey.ui.resources.page_jump_latest
@@ -218,6 +220,8 @@ import io.github.nodyssey.ui.resources.thread_show_all_loaded
 import io.github.nodyssey.ui.resources.user_note_action
 import io.github.nodyssey.ui.resources.vps_calculator_title
 import io.github.nodyssey.ui.richtext.PostRichContent
+import io.github.nodyssey.ui.space.LocalNsCards
+import io.github.nodyssey.ui.space.NsTradeBadge
 import io.github.nodyssey.ui.sticker.ImageActionsFrom
 import io.github.nodyssey.ui.sticker.ImageActionsSheet
 import io.github.nodyssey.ui.sticker.LocalImageActions
@@ -300,6 +304,7 @@ fun PostDetailRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val replyState by replyViewModel.uiState.collectAsStateWithLifecycle()
     val postUrl = viewModel.postUrl()
+    val keepReplyPosition = LocalIosReadingCards.current
     // Every image in the thread as currently loaded, so the viewer can page between them without
     // going back to the data layer — the URLs were already parsed into the rendered content.
     val images =
@@ -339,6 +344,7 @@ fun PostDetailRoute(
         onCollectFailureShown = viewModel::onCollectFailureShown,
         onToggleTrack = viewModel::toggleTrack,
         onTrackMessageShown = viewModel::onTrackMessageShown,
+        onReplyReceiptFinished = viewModel::finishReplyReceipt,
         voteContent = voteContent,
         stardustContent = stardustContent,
         replyOpen = replyState.visible,
@@ -364,10 +370,9 @@ fun PostDetailRoute(
         onRemoveAttachment = replyViewModel::removeAttachment,
         onRetryAttachment = replyViewModel::retryUpload,
         onRetryFailedUploads = replyViewModel::retryFailedUploads,
-        // The floor number the site reports rides through to the jump: refresh() alone re-read the
-        // window's first page, and on a multi-page thread the reply the reader just wrote stayed
-        // out of sight. See [PostDetailViewModel.showPublishedReply].
-        onPublish = { replyViewModel.publish(viewModel::showPublishedReply) },
+        // iOS offers an explicit jump instead of moving the reader on publish. The pre-existing
+        // jump implementation is still used when the reader chooses View, and as before outside iOS.
+        onPublish = { replyViewModel.publish(viewModel.afterReplyPublished(keepReplyPosition)) },
         onClearError = replyViewModel::clearPublishError,
         onSignIn = onSignIn,
         onVerify = { onVerify(postUrl) },
@@ -435,6 +440,7 @@ fun PostDetailScreen(
     /** 追踪新回复 / 取消追踪, from the overflow menu. */
     onToggleTrack: () -> Unit = {},
     onTrackMessageShown: () -> Unit = {},
+    onReplyReceiptFinished: (PublishedReplyReceipt, Boolean) -> Unit = { _, _ -> },
     /**
      * Draws the votes embedded in the body and the comments.
      *
@@ -801,6 +807,7 @@ fun PostDetailScreen(
     }
 
     val imageActions = rememberImageActionsState()
+    PublishedReplyFeedback(state.publishedReply, snackbarHostState, onReplyReceiptFinished)
     ImageActionsSheet(imageActions, snackbarHostState)
 
     Scaffold(
@@ -2022,7 +2029,21 @@ private fun ThreadOpeningPost(
                 },
                 // A bar the height of the line, until there is a time to put in it. The list knows
                 // when the thread was last active, which is not when it was posted.
-                subtitle = { if (body != null) FloorTimeLine(body) else MetaLinePlaceholder() },
+                subtitle = {
+                    if (body == null) {
+                        MetaLinePlaceholder()
+                    } else {
+                        // Only a loaded, revealed opening post with a parsed UID has an entry.
+                        // Its badge is metadata beside the byline, not a fifth toolbar action.
+                        val uid = body.authorUid
+                        val tradeTitle = NodeSeekSite.categories.firstOrNull { it.slug == "trade" }?.title
+                        val trade = body.categoryTitle?.takeIf(String::isNotBlank)?.let { it == tradeTitle }
+                            ?: preview?.categorySlug?.let { it == "trade" }
+                            ?: (tradeTitle != null && preview?.categoryTitle == tradeTitle)
+                        if (trade && uid != null && uid > 0) NsTradeBadge(uid)
+                        FloorTimeLine(body)
+                    }
+                },
             )
             body?.floor?.let { FloorLabel(it) }
         }
@@ -2340,8 +2361,16 @@ private fun UserSignature(
 }
 
 /** Tappable only when the uid was actually parsed; a dead ripple would promise a screen we cannot open. */
-private fun Modifier.authorClickable(uid: Long?, onAuthorClick: (Long) -> Unit): Modifier =
-    if (uid == null) this else clickable { onAuthorClick(uid) }
+@Composable
+private fun Modifier.authorClickable(uid: Long?, onAuthorClick: (Long) -> Unit): Modifier {
+    if (uid == null || uid <= 0) return this
+    val cards = LocalNsCards.current ?: return clickable { onAuthorClick(uid) }
+    return combinedClickable(
+        onClick = { onAuthorClick(uid) },
+        onLongClickLabel = stringResource(Res.string.ns_author_card),
+        onLongClick = { cards.open(uid) },
+    )
+}
 
 /**
  * A long press on a floor's header or foot opens its 1c panel.

@@ -1,0 +1,14 @@
+<resources>
+    <string name="attendance_auto_title">前台自动签到</string>
+    <string name="attendance_auto_off">已关闭 · 仅适用于当前账号</string>
+    <string name="attendance_auto_fixed">当前账号 · 固定 5 鸡腿</string>
+    <string name="attendance_auto_random">当前账号 · 随机鸡腿</string>
+    <string name="attendance_auto_choose">为当前账号选择自动签到方式</string>
+    <string name="attendance_auto_hint">下次打开应用或回到前台时检查，按北京时间计算。不会在后台定时签到。</string>
+    <string name="attendance_done">今日已签</string>
+    <string name="attendance_unknown">签到状态未知 · 手动核对</string>
+    <string name="attendance_unconfirmed">回执未确认 · 核对流水，不会重发</string>
+    <string name="attendance_refused">站点拒绝签到 · 手动重试</string>
+    <string name="attendance_verification">需要验证 · 手动处理</string>
+    <string name="attendance_login">登录已失效 · 重新登录</string>
+</resources>

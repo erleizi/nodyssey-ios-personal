@@ -2,6 +2,7 @@ package io.github.nodyssey
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
@@ -34,30 +35,34 @@ import io.github.nodyssey.ui.space.UserSpaceViewModel
  * for the capture rules they all share.
  */
 internal fun EntryProviderScope<NavKey>.spaceEntries(nav: StackEntryScope) = with(nav) {
-    entry<UserSpaceKey> { key ->
+    entry<UserSpaceKey> { space ->
+        val session by container.sessionRepository.state.collectAsStateWithLifecycle()
+        val generation = session.generation
         val viewModel: UserSpaceViewModel =
             viewModel(
                 // The landing tab is part of the identity: 我的主页 and 我的收藏 are the same
                 // uid, and without it in the key the second would reuse the first's tab.
-                key = "space-${key.uid}-${key.openCollections}",
+                key = "space-${space.uid}-${space.openCollections}-$generation",
                 factory =
-                UserSpaceViewModel.factory(container, key.uid, key.isSelf, key.openCollections),
+                UserSpaceViewModel.factory(container, space.uid, space.isSelf, space.openCollections, generation),
             )
-        UserSpaceRoute(
-            viewModel = viewModel,
-            onBack = { backStack.removeLastOrNull() },
-            onPostClick = { postId, floor -> backStack.add(PostDetailKey(postId, floor)) },
-            // The same conversation screen 私信 opens from the notification tab (board 7f).
-            // It reads and writes this thread through the site's own message endpoints, so
-            // there is nothing here the web view was needed for.
-            onMessage = { uid, name -> backStack.add(MessageThreadKey(uid, name)) },
-            // 空间页右上角的笔是「编辑资料」，直接进资料编辑页，不是账号设置的目录页。
-            onEditProfile = { backStack.add(AccountProfileFieldsKey) },
-            onOpenBrowser = openWebUrl,
-            onLinkClick = openContentUrl,
-            onSignIn = { backStack.add(SignInKey) },
-            onVerify = { backStack.add(WebKey(it, siteTitle, WebViewGoal.CHALLENGE)) },
-        )
+        key(space.uid, generation) {
+            UserSpaceRoute(
+                viewModel = viewModel,
+                onBack = { backStack.removeLastOrNull() },
+                onPostClick = { postId, floor -> backStack.add(PostDetailKey(postId, floor)) },
+                // The same conversation screen 私信 opens from the notification tab (board 7f).
+                // It reads and writes this thread through the site's own message endpoints, so
+                // there is nothing here the web view was needed for.
+                onMessage = { uid, name -> backStack.add(MessageThreadKey(uid, name)) },
+                // 空间页右上角的笔是「编辑资料」，直接进资料编辑页，不是账号设置的目录页。
+                onEditProfile = { backStack.add(AccountProfileFieldsKey) },
+                onOpenBrowser = openWebUrl,
+                onLinkClick = openContentUrl,
+                onSignIn = { backStack.add(SignInKey) },
+                onVerify = { backStack.add(WebKey(it, siteTitle, WebViewGoal.CHALLENGE)) },
+            )
+        }
     }
 
     entry<CommentBookmarksKey> {

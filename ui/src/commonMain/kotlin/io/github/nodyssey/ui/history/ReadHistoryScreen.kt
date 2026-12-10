@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,14 +44,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +84,9 @@ import io.github.nodyssey.ui.resources.history_limit_title
 import io.github.nodyssey.ui.resources.history_limit_unlimited
 import io.github.nodyssey.ui.resources.history_remove
 import io.github.nodyssey.ui.resources.history_removed
+import io.github.nodyssey.ui.resources.history_search_empty
+import io.github.nodyssey.ui.resources.history_search_empty_hint
+import io.github.nodyssey.ui.resources.history_search_open
 import io.github.nodyssey.ui.resources.history_section_earlier
 import io.github.nodyssey.ui.resources.history_section_today
 import io.github.nodyssey.ui.resources.history_section_week
@@ -99,6 +108,7 @@ import io.github.plaza.designsys.component.StatusView
 import io.github.plaza.designsys.component.ThreadRowTitle
 import io.github.plaza.designsys.component.groupSlice
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
@@ -146,7 +156,19 @@ fun ReadHistoryScreen(
     /** Injectable so the relative stamps and the day grouping can be asserted without racing the clock. */
     nowMillis: Long = AppClock.System.nowMillis(),
 ) {
+    val iosCards = LocalIosReadingCards.current
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var focusOnOpen by remember { mutableStateOf(false) }
+    val queryField = rememberTextFieldState()
+    val query = if (iosCards && searching) queryField.text.toString().trim() else ""
+    val filter = remember(query) { LocalHistoryQuery(query) }
+    val visible = remember(filter, state.entries) {
+        if (filter.isEmpty) state.entries else state.entries.filter { filter.matches(it.title, it.authorName, it.categoryTitle) }
+    }
+    val focus = LocalFocusManager.current
+    // Keep the unfiltered position too: clearing a narrowing is not a new visit to this list.
     val historyListState = rememberLazyListState()
+    val visibleListState = if (filter.isEmpty) historyListState else key(query) { rememberLazyListState() }
     var confirmClear by remember { mutableStateOf(false) }
     var pickingLimit by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -175,39 +197,60 @@ fun ReadHistoryScreen(
         modifier = modifier.nestedScroll(appBarState.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            OneHandTopAppBar(
-                title = stringResource(Res.string.history_title),
-                state = appBarState,
-                // The one place the retention setting is visible without opening a menu: "how much
-                // does this thing keep" is the question the screen itself raises. Absent rather than
-                // empty on an empty history, so the bar drops the line instead of reserving it.
-                subtitle =
-                if (state.entries.isEmpty()) {
-                    null
-                } else {
-                    stringResource(
-                        Res.string.history_subtitle,
-                        state.entries.size,
-                        limitLabel(state.limit),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.action_back),
+            if (iosCards && searching) {
+                HistorySearchBar(
+                    field = queryField,
+                    focusOnOpen = focusOnOpen,
+                    onFocused = { focusOnOpen = false },
+                    onClose = {
+                        searching = false
+                        focusOnOpen = false
+                        queryField.clearText()
+                    },
+                )
+            } else {
+                OneHandTopAppBar(
+                    title = stringResource(Res.string.history_title),
+                    state = appBarState,
+                    // The one place the retention setting is visible without opening a menu: "how much
+                    // does this thing keep" is the question the screen itself raises. Absent rather than
+                    // empty on an empty history, so the bar drops the line instead of reserving it.
+                    subtitle =
+                    if (state.entries.isEmpty()) {
+                        null
+                    } else {
+                        stringResource(
+                            Res.string.history_subtitle,
+                            state.entries.size,
+                            limitLabel(state.limit),
                         )
-                    }
-                },
-                actions = {
-                    HistoryMenu(
-                        limit = state.limit,
-                        canClear = state.entries.isNotEmpty(),
-                        onPickLimit = { pickingLimit = true },
-                        onClearAll = { confirmClear = true },
-                    )
-                },
-            )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(Res.string.action_back),
+                            )
+                        }
+                    },
+                    actions = {
+                        if (iosCards) {
+                            IconButton(onClick = {
+                                searching = true
+                                focusOnOpen = true
+                            }) {
+                                Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.history_search_open))
+                            }
+                        }
+                        HistoryMenu(
+                            limit = state.limit,
+                            canClear = state.entries.isNotEmpty(),
+                            onPickLimit = { pickingLimit = true },
+                            onClearAll = { confirmClear = true },
+                        )
+                    },
+                )
+            }
         },
     ) { padding ->
         // The centred column every page with a big title lays its content in, so on a tablet the
@@ -226,11 +269,20 @@ fun ReadHistoryScreen(
                         description = stringResource(Res.string.history_empty_body),
                     )
 
+                visible.isEmpty() -> StatusView(
+                    icon = Icons.Default.Search,
+                    shape = StatusShapes.Empty,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    title = stringResource(Res.string.history_search_empty),
+                    description = stringResource(Res.string.history_search_empty_hint),
+                )
+
                 else -> {
-                    val sections = remember(state.entries, nowMillis) { historySections(state.entries, nowMillis) }
+                    val sections = remember(visible, nowMillis) { historySections(visible, nowMillis) }
                     // Board 8f: one white card per day, spread over the items — see [groupSlice].
                     LazyColumn(
-                        state = historyListState,
+                        state = visibleListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = LayerPageGutter, end = LayerPageGutter, bottom = Spacing.xxl),
                     ) {
@@ -244,7 +296,10 @@ fun ReadHistoryScreen(
                                     stamp = historyStamp(entry, section.bucket, nowMillis),
                                     first = index == 0,
                                     last = index == section.entries.lastIndex,
-                                    onClick = { onPostClick(entry.postId) },
+                                    onClick = {
+                                        if (searching) focus.clearFocus()
+                                        onPostClick(entry.postId)
+                                    },
                                     onRemove = { removeWithUndo(entry) },
                                     modifier = Modifier.animateItem(),
                                 )

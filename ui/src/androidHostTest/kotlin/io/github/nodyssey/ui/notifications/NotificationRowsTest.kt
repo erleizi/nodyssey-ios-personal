@@ -98,6 +98,51 @@ class NotificationRowsTest {
     }
 
     @Test
+    fun `topic projection groups only by positive post id and keeps singles in latest-activity order`() {
+        val title = "Same title"
+        fun event(id: Int, post: Long?, time: Long?) = item("$id", time).copy(postId = post, floor = "#$id", threadTitle = title)
+        val older = event(1, 17, null)
+        val joined = event(2, 43, 60).let {
+            it.copy(sources = it.sources + NotificationSource(NotificationCategory.MENTIONS, 938, isUnread = true))
+        }
+        val latest = event(3, 17, 90).read()
+        val noId = event(4, null, 80)
+        val noIdAgain = event(5, null, null)
+        val invalid = event(6, 0, 50)
+        val invalidAgain = event(7, 0, 40)
+        val negative = event(8, -17, 30)
+        val postOnly = event(9, 43, 20).read().copy(floor = null)
+        val singleton = event(10, 2, 10)
+        val input = listOf(older, joined, postOnly, noIdAgain, invalid, negative, invalidAgain, noId, singleton, latest)
+        val collapsed = notificationTopicRows(input, emptySet())
+
+        assertEquals(listOf("topic-17", "4", "topic-43", "6", "7", "8", "10", "5"), collapsed.map { it.key })
+        val topics = collapsed.filterIsInstance<NotificationListRow.Topic>()
+        assertEquals(listOf(17L, 43L), topics.map { it.postId })
+        assertEquals(listOf(title, title), topics.map { it.title })
+        assertEquals(listOf(2 to 1, 2 to 1), topics.map { it.count to it.unread })
+        assertEquals(listOf(noId, invalid, invalidAgain, negative, singleton, noIdAgain), collapsed.filterIsInstance<NotificationListRow.Item>().map { it.item })
+        assertEquals(listOf(null, null, null, 2L), listOf(noId, invalid, negative, singleton).map { it.targetPostId })
+
+        val opened = notificationTopicRows(input, setOf(43))
+        assertEquals(collapsed.filterIsInstance<NotificationListRow.Topic>(), opened.filterIsInstance<NotificationListRow.Topic>())
+        assertEquals(listOf(joined, postOnly), opened.filterIsInstance<NotificationListRow.Item>().filter { it.inTopic }.map { it.item })
+        assertEquals(listOf("topic-17", "4", "topic-43", "2", "9", "6", "7", "8", "10", "5"), opened.map { it.key })
+    }
+
+    @Test
+    fun `topic header follows newest known title while untimed tied events retain their source order`() {
+        val a = item("8", null).copy(postId = 37, threadTitle = "Title")
+        val b = item("1", null).copy(postId = 37, threadTitle = "Former title").read()
+        val c = item("4", 100).copy(postId = 37, threadTitle = " ")
+        val rows = notificationTopicRows(listOf(a, b, c), setOf(37))
+        assertEquals(NotificationListRow.Topic(37, "Title", count = 3, unread = 2), rows.first())
+        assertEquals(listOf(c, a, b), rows.filterIsInstance<NotificationListRow.Item>().map { it.item })
+        val afterRead = notificationTopicRows(listOf(a, b, c.read()), emptySet())
+        assertEquals(NotificationListRow.Topic(37, "Title", count = 3, unread = 1), afterRead.single())
+    }
+
+    @Test
     fun `short clock uses elapsed minutes then local calendar days and never calls a future event new`() {
         assertEquals(InboxAge.Now, inboxAge(now - 59_999L, now, zone))
         assertEquals(InboxAge.Minutes(8), inboxAge(now - 8 * 60_000L, now, zone))

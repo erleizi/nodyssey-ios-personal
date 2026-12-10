@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
@@ -19,6 +20,7 @@ import io.github.nodyssey.ui.composer.ReplyComposerViewModel
 import io.github.nodyssey.ui.login.WebViewGoal
 import io.github.nodyssey.ui.postdetail.PostDetailRoute
 import io.github.nodyssey.ui.postdetail.PostDetailViewModel
+import io.github.nodyssey.ui.space.ThreadAuthorCards
 import io.github.nodyssey.ui.stardust.StardustReceiveCard
 import io.github.nodyssey.ui.stardust.StardustReceiveViewModel
 import io.github.nodyssey.ui.tools.ThreadVpsCalculatorHost
@@ -104,60 +106,71 @@ internal fun EntryProviderScope<NavKey>.threadEntries(nav: StackEntryScope) = wi
                 key = "reply-${key.postId}",
                 factory = ReplyComposerViewModel.factory(container, key.postId),
             )
-        ThreadVpsCalculatorHost(
-            threadId = key.postId,
+        val directory = remember(container) { container.profileRepository.publicProfiles(container.clock) }
+        val selfUid by container.profileRepository.selfUid.collectAsStateWithLifecycle()
+        ThreadAuthorCards(
+            directory = directory,
+            sessions = container.sessionRepository.state,
+            selfUid = selfUid,
             foreground = backStack.lastOrNull() === key,
-            repository = { container.referenceExchangeRateRepository },
-            clock = container.clock,
-        ) { openCalculator, reviewSelection ->
-            PostDetailRoute(
-                viewModel = viewModel,
-                onCalculateVps = openCalculator,
-                onVpsSelection = reviewSelection,
-                replyViewModel = replyViewModel,
-                // By identity: the stack hands the entry this very key, and an equal key further down
-                // is a different page.
-                replyCovered = backStack.lastOrNull() !== key,
-                showBackButton = !(isListDetailExpanded() && backStack.showsListPane()),
-                onBack = { backStack.removeLastOrNull() },
-                onOpenBrowser = openWebUrl,
-                // A link to this same thread stays on this screen; see [PostDetailViewModel.openLinkInPlace].
-                onLinkClick = { url -> if (!viewModel.openLinkInPlace(url)) openContentUrl(url) },
-                onAuthorClick = openSpace,
-                onSignIn = { backStack.add(SignInKey) },
-                onVerify = { backStack.add(WebKey(it, siteTitle, WebViewGoal.CHALLENGE)) },
-                onImageClick = { urls, url -> backStack.add(imageViewerKeyFor(urls, url)) },
-                onEdit = { target -> backStack.add(PostComposerKey(target)) },
-                // Supplied here because this is the only layer that can reach the container.
-                // Keyed by vote id and not merely by post: a thread may embed more than one, and
-                // without the key they would share a single ViewModel and each other's state.
-                voteContent = { voteId ->
-                    VoteCard(
-                        viewModel =
-                        viewModel(
-                            key = "vote-$voteId",
-                            factory = VoteViewModel.factory(container, voteId),
-                        ),
-                        onSignIn = { backStack.add(SignInKey) },
-                        onUserClick = openSpace,
-                    )
-                },
-                // Keyed by payee *and* Ref ID, for the same reason a vote is keyed by its id: one
-                // post may carry several codes, and a shared ViewModel would show one code's
-                // tally under another's amount.
-                stardustContent = { node ->
-                    StardustReceiveCard(
-                        node = node,
-                        viewModel =
-                        viewModel(
-                            key = "stardust-${node.memberId}-${node.refId}",
-                            factory = StardustReceiveViewModel.factory(container, node),
-                        ),
-                        onSignIn = { backStack.add(SignInKey) },
-                    )
-                },
-                shareImage = rememberShareImage(container.dispatchers),
-            )
+            onSpace = openSpace,
+            onMessage = { uid, name -> backStack.add(MessageThreadKey(uid, name)) },
+        ) {
+            ThreadVpsCalculatorHost(
+                threadId = key.postId,
+                foreground = backStack.lastOrNull() === key,
+                repository = { container.referenceExchangeRateRepository },
+                clock = container.clock,
+            ) { openCalculator, reviewSelection ->
+                PostDetailRoute(
+                    viewModel = viewModel,
+                    onCalculateVps = openCalculator,
+                    onVpsSelection = reviewSelection,
+                    replyViewModel = replyViewModel,
+                    // By identity: the stack hands the entry this very key, and an equal key further down
+                    // is a different page.
+                    replyCovered = backStack.lastOrNull() !== key,
+                    showBackButton = !(isListDetailExpanded() && backStack.showsListPane()),
+                    onBack = { backStack.removeLastOrNull() },
+                    onOpenBrowser = openWebUrl,
+                    // A link to this same thread stays on this screen; see [PostDetailViewModel.openLinkInPlace].
+                    onLinkClick = { url -> if (!viewModel.openLinkInPlace(url)) openContentUrl(url) },
+                    onAuthorClick = openSpace,
+                    onSignIn = { backStack.add(SignInKey) },
+                    onVerify = { backStack.add(WebKey(it, siteTitle, WebViewGoal.CHALLENGE)) },
+                    onImageClick = { urls, url -> backStack.add(imageViewerKeyFor(urls, url)) },
+                    onEdit = { target -> backStack.add(PostComposerKey(target)) },
+                    // Supplied here because this is the only layer that can reach the container.
+                    // Keyed by vote id and not merely by post: a thread may embed more than one, and
+                    // without the key they would share a single ViewModel and each other's state.
+                    voteContent = { voteId ->
+                        VoteCard(
+                            viewModel =
+                            viewModel(
+                                key = "vote-$voteId",
+                                factory = VoteViewModel.factory(container, voteId),
+                            ),
+                            onSignIn = { backStack.add(SignInKey) },
+                            onUserClick = openSpace,
+                        )
+                    },
+                    // Keyed by payee *and* Ref ID, for the same reason a vote is keyed by its id: one
+                    // post may carry several codes, and a shared ViewModel would show one code's
+                    // tally under another's amount.
+                    stardustContent = { node ->
+                        StardustReceiveCard(
+                            node = node,
+                            viewModel =
+                            viewModel(
+                                key = "stardust-${node.memberId}-${node.refId}",
+                                factory = StardustReceiveViewModel.factory(container, node),
+                            ),
+                            onSignIn = { backStack.add(SignInKey) },
+                        )
+                    },
+                    shareImage = rememberShareImage(container.dispatchers),
+                )
+            }
         }
     }
 

@@ -32,9 +32,10 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The site's sign-in is a choice, not a button: gamble on a random count or take a flat five.
  *
- * Presented at tap time rather than as a setting, because it is a daily decision and the site's own
+ * For manual check-in the choice is made at tap time, just as the site's own
  * page asks it the same way. Shared with 我的 so that signing in there is the same two taps it is on
- * 账户与成长 — the profile entry used to push this screen just to reach this dialog.
+ * 账户与成长. The opt-in uses an explicitly different title and hint: picking a tile there saves
+ * the account's choice for the next foreground, not a one-off write.
  *
  * 9a draws the two answers as two big side-by-side tiles and nothing else: tapping one *is* signing
  * in, so there is no confirm button, and no cancel button either — a tap outside or back dismisses it,
@@ -46,12 +47,14 @@ fun AttendanceModeDialog(
     onPick: (AttendanceMode) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(Res.string.assets_sign_in_choice_title),
+    hint: String = stringResource(Res.string.assets_sign_in_choice_hint),
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         icon = { Icon(PlazaIcons.EventAvailable, contentDescription = null) },
-        title = { Text(stringResource(Res.string.assets_sign_in_choice_title)) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,7 +90,7 @@ fun AttendanceModeDialog(
                     }
                 }
                 Text(
-                    text = stringResource(Res.string.assets_sign_in_choice_hint),
+                    text = hint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

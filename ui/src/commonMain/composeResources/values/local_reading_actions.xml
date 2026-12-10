@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_search_open">搜索浏览历史</string>
+    <string name="history_search_close">退出历史搜索</string>
+    <string name="history_search_hint">帖子标题、作者或板块</string>
+    <string name="history_search_empty">没有匹配的浏览记录</string>
+    <string name="history_search_empty_hint">试试其他关键词；清空搜索不会删除浏览记录。</string>
+    <string name="thread_reply_receipt">已回复</string>
+    <string name="thread_reply_receipt_view">查看</string>
+</resources>

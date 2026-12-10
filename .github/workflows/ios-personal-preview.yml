@@ -78,6 +78,11 @@ jobs:
           --tests '*ConversationOrganizerStoreTest'
           --tests '*TitleHighlightStoreTest'
           --tests '*ReferenceExchangeRateRepositoryTest'
+          --tests '*AssetsRepositoryTest'
+          --tests '*AttendanceProtocolTest'
+          --tests '*AttendanceStoreTest'
+          --tests '*DailyAttendanceTest'
+          --tests '*ProfileRepositoryTest'
 
       - name: Run sign-in and personal reading host regressions
         run: >-
@@ -120,6 +125,14 @@ jobs:
           --tests '*BookmarksScreenTest'
           --tests '*BookmarksViewModelTest'
           --tests '*PostComposerViewModelTest'
+          --tests '*PostDetailViewModelTest'
+          --tests '*PublishedReplyPositionTest'
+          --tests '*LocalHistoryQueryTest'
+          --tests '*HistorySearchNavigationTest'
+          --tests '*NotificationTopicsRouteTest'
+          --tests '*NsSpaceReferenceTest'
+          --tests '*ProfileViewModelTest'
+          --tests '*ThreadAuthorCardTest'
 
       - name: Build unsigned release archive
         shell: bash

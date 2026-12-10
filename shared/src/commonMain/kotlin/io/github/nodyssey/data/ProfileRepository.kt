@@ -6,6 +6,10 @@ import io.github.nodyssey.core.net.JsonSource
 import io.github.nodyssey.core.net.NodeSeekJsonClient
 import io.github.nodyssey.data.local.ProfileDao
 import io.github.nodyssey.data.local.SelfProfileEntity
+import io.github.nodyssey.data.score.NsField
+import io.github.nodyssey.data.score.NsPublicProfiles
+import io.github.nodyssey.data.score.NsScalar
+import io.github.nodyssey.data.score.NsScoreInput
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.HtmlSource
 import io.github.plaza.core.net.SiteError
@@ -21,9 +25,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlin.concurrent.Volatile
 
 data class UserProfile(
@@ -48,9 +54,14 @@ data class UserProfile(
      * button it drives is a request the site will refuse anyway if we are wrong.
      */
     val followed: Boolean? = null,
+    /** Only from the public API object. Never reconstruct this from the self-profile DB or the display fields. */
+    val nsInput: NsScoreInput = NsScoreInput(),
 )
 
 interface ProfileRepository {
+    /** A real repository shares this memory-only directory across thread and space entries. */
+    fun publicProfiles(clock: AppClock): NsPublicProfiles = NsPublicProfiles(clock, ::profile)
+
     /** The persisted SSOT for "我的", scoped to the active cookie fingerprint. */
     fun observeProfile(sessionFingerprint: Int): Flow<UserProfile?> = flowOf(null)
 
@@ -134,6 +145,9 @@ class NetworkProfileRepository(
         private set
 
     private val cacheLock = Mutex()
+    private val publicDirectory = NsPublicProfiles(clock, ::profile)
+
+    override fun publicProfiles(clock: AppClock): NsPublicProfiles = publicDirectory
 
     override fun observeProfile(sessionFingerprint: Int): Flow<UserProfile?> =
         profileDao.observe(sessionFingerprint).map { entity ->
@@ -145,6 +159,7 @@ class NetworkProfileRepository(
     }
 
     override suspend fun clearCachedProfile() {
+        publicDirectory.clear()
         cacheLock.withLock {
             profileDao.deleteAll()
             selfUidState.value = null
@@ -219,28 +234,29 @@ class NetworkProfileRepository(
         if (isSignedIn()) SiteError.SessionUnrecognised else SiteError.LoginRequired
 
     override suspend fun profile(uid: Long): UserProfile {
+        if (uid <= 0) throw SiteException(SiteError.Unparsable)
         val body =
             jsonSource.getJson(
                 path = NodeSeekJsonClient.accountInfoPath(uid),
                 referer = NodeSeekSite.BASE_URL + NodeSeekSite.spacePath(uid),
             )
-        val raw = parseProfileJson(body) ?: throw SiteException(SiteError.Unparsable)
-        // The endpoint omits the uid on some accounts, and the caller already knows it.
-        return raw.copy(uid = raw.uid ?: uid).toProfile()
+        // No bootstrap fallback, recursive search through unrelated users, or caller-supplied identity.
+        // A refused envelope may still contain a perfectly well-formed (but not readable) profile.
+        val root = decodeProfileJson(body) as? JsonObject ?: throw SiteException(SiteError.Unparsable)
+        val target = root.publicSubject(uid)
+        return target.toRawProfile().toProfile().copy(nsInput = target.nsScoreInput())
     }
 
     internal fun parseProfilePage(html: String): RawProfile =
         parseProfileJson(SiteBootstrap.decode(html))
             ?: throw SiteException(SiteError.Unparsable)
 
-    internal fun parseProfileJson(body: String): RawProfile? {
-        val root =
-            try {
-                json.parseToJsonElement(body)
-            } catch (exception: IllegalArgumentException) {
-                throw SiteException(SiteError.Unparsable, exception)
-            }
-        return root.findProfileObject()?.toRawProfile()
+    internal fun parseProfileJson(body: String): RawProfile? = decodeProfileJson(body).findProfileObject()?.toRawProfile()
+
+    private fun decodeProfileJson(body: String): JsonElement = try {
+        json.parseToJsonElement(body)
+    } catch (exception: IllegalArgumentException) {
+        throw SiteException(SiteError.Unparsable, exception)
     }
 
     private fun RawProfile.merge(newer: RawProfile?): RawProfile {
@@ -353,6 +369,28 @@ private fun JsonElement.findProfileObject(): JsonObject? {
     return null
 }
 
+/** Only an identified subject in the account endpoint's own envelope can supply a score. */
+private fun JsonObject.publicSubject(uid: Long): JsonObject {
+    if ("success" in this && bool("success") != true) {
+        throw SiteException(SiteError.Unknown, detail = text("message"))
+    }
+    if (keys.any { it in PROFILE_ID_KEYS }) {
+        if (PROFILE_ID_KEYS.filter(::containsKey).any { long(it) != uid }) throw SiteException(SiteError.Unparsable)
+        return this
+    }
+    val wrappers = listOf("detail", "data", "user", "account", "result").mapNotNull { this[it] as? JsonObject }
+    return wrappers.singleOrNull()?.publicSubject(uid) ?: throw SiteException(SiteError.Unparsable)
+}
+
+private fun JsonObject.nsScoreInput(): NsScoreInput {
+    fun scalar(key: String): NsScalar? = when (val item = this[key]) {
+        null, JsonNull -> null
+        is JsonPrimitive -> if (item.isString) NsScalar.Text(item.content) else item.doubleOrNull?.let(NsScalar::Numeric) ?: NsScalar.Invalid
+        else -> NsScalar.Invalid
+    }
+    return NsScoreInput(scalar("created_at"), NsField.entries.associateWith { scalar(it.apiKey) })
+}
+
 private fun JsonObject.toRawProfile(): RawProfile =
     RawProfile(
         uid = long(*PROFILE_ID_KEYS.toTypedArray()),
@@ -381,10 +419,10 @@ private fun JsonObject.readIsAdmin(): Boolean? {
     val roles = this["roles"] as? JsonArray
     if (roles != null) {
         return roles.any { role ->
-            (role as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull == ADMIN_ROLE
+            ((role as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull == ADMIN_ROLE
         }
     }
-    val flag = this["isAdmin"]?.jsonPrimitive?.contentOrNull ?: return null
+    val flag = (this["isAdmin"] as? JsonPrimitive)?.contentOrNull ?: return null
     return flag == "true" || flag.toIntOrNull()?.let { it != 0 } == true
 }
 

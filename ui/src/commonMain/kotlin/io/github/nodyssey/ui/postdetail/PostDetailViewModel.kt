@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 class PostDetailViewModel(
     private val postId: Long,
     private val repository: PostRepository,
-    session: StateFlow<SessionState> = MutableStateFlow(SessionState()),
+    private val session: StateFlow<SessionState> = MutableStateFlow(SessionState()),
     /** The floor a notification or a quote came in on, as the site labels it (`"#127"`). */
     private val initialFloor: String? = null,
     /** The page a `/post-703863-4` link named, when the thread was opened from one. */
@@ -208,7 +208,14 @@ class PostDetailViewModel(
         // The reply editor is the only thing here that needs an account, and it needs to know before
         // it opens rather than after a failed publish.
         session
-            .onEach { sessionState -> _uiState.update { it.copy(isSignedIn = sessionState.isSignedIn) } }
+            .onEach { access ->
+                _uiState.update {
+                    it.copy(
+                        isSignedIn = access.isSignedIn,
+                        publishedReply = it.publishedReply?.takeIf { receipt -> access.isSignedIn && access.generation == receipt.generation },
+                    )
+                }
+            }
             .launchIn(viewModelScope)
 
         // Coming back from the WebView signed in, or with a challenge cleared, is the one case where a
@@ -429,6 +436,32 @@ class PostDetailViewModel(
     fun jumpToFloor(floor: String) {
         val number = NodeSeekSite.parseFloorNumber(floor) ?: return
         bringIntoView(NodeSeekSite.pageOfFloor(number), floor = floor)
+    }
+
+    /** Capture the session before the editor sends. A late success from a different identity is not this reader's receipt. */
+    fun afterReplyPublished(stayHere: Boolean): (Int?) -> Unit {
+        val owner = session.value
+        return { floor ->
+            val access = session.value
+            if (owner.isSignedIn && access.isSignedIn && access.generation == owner.generation) {
+                if (stayHere) {
+                    // No fetch, replacement of the loaded window, or new reading position on success alone.
+                    val receipt = PublishedReplyReceipt(floor?.takeIf { it > 0 }, owner.generation)
+                    _uiState.update { it.copy(publishedReply = receipt) }
+                } else {
+                    showPublishedReply(floor)
+                }
+            }
+        }
+    }
+
+    fun finishReplyReceipt(receipt: PublishedReplyReceipt, view: Boolean) {
+        if (_uiState.value.publishedReply !== receipt) return
+        _uiState.update { if (it.publishedReply === receipt) it.copy(publishedReply = null) else it }
+        val access = session.value
+        if (view && receipt.floor != null && access.isSignedIn && access.generation == receipt.generation) {
+            showPublishedReply(receipt.floor)
+        }
     }
 
     /**
@@ -858,6 +891,7 @@ data class PostDetailUiState(
     val authorLevel: Int? = null,
     /** Whole days since the original poster registered, when known. */
     val authorJoinedDays: Int? = null,
+    val publishedReply: PublishedReplyReceipt? = null,
 ) {
     /**
      * Whether there is a thread on screen to read and act on.

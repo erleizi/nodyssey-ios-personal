@@ -42,9 +42,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -146,6 +149,8 @@ fun NotificationsRoute(
         viewModel.refreshIfStale()
         onPauseOrDispose {}
     }
+    // Capture the generation which rendered these rows, not the one active when a queued tap runs.
+    val shownGeneration = state.sessionGeneration
     NotificationsScreen(
         state = state,
         onSignIn = onSignIn,
@@ -153,9 +158,8 @@ fun NotificationsRoute(
         onTabChange = viewModel::selectTab,
         onRetry = viewModel::refresh,
         onMarkAllRead = viewModel::markAllRead,
-        onNotificationClick = {
-            viewModel.markOpened(it.id)
-            onNotificationClick(it)
+        onNotificationClick = { item ->
+            if (viewModel.markOpened(item, shownGeneration)) onNotificationClick(item)
         },
         onConversationClick = { conversation ->
             viewModel.markConversationOpened(conversation.uid)
@@ -285,8 +289,8 @@ fun NotificationsScreen(
     val expandedTitle by remember(appBarState) { derivedStateOf { appBarState.fraction >= 0.5f } }
     // One list state per group rather than one shared: 通知 and 私信 are different lists of different
     // things, and returning to a group ought to return to where it was left.
-    val notificationListState = rememberLazyListState()
-    val conversationListState = rememberLazyListState()
+    val notificationListState = key(state.sessionGeneration) { rememberLazyListState() }
+    val conversationListState = key(state.sessionGeneration) { rememberLazyListState() }
     /*
      * Which 通知 tap has already been answered. Remembered across leaving the composition, because
      * opening a notification takes this screen out of it and a plain `LaunchedEffect` on the count
@@ -421,7 +425,7 @@ fun NotificationsScreen(
                 else ->
                     TabPager(
                         state = pagerState,
-                        key = { index -> tabs[index].name },
+                        key = { index -> "${state.sessionGeneration}:${tabs[index].name}" },
                         modifier = Modifier.fillMaxSize(),
                     ) { index ->
                         val tab = tabs[index]
@@ -583,10 +587,14 @@ private fun BoxScope.NotificationGroup(
 
         else -> {
             val gutter = if (iosCards) IosReadingCardDefaults.gutter else LayerPageGutter
-            var grouped by rememberSaveable { mutableStateOf(false) }
-            val groupByDate = !iosCards || grouped
-            val rows = remember(state.items, state.nowMillis, groupByDate) {
-                notificationRows(state.items, state.nowMillis, groupByDate = groupByDate)
+            var order by rememberSaveable(stateSaver = InboxOrderSaver) { mutableStateOf(InboxOrder.RECENT) }
+            var expanded by rememberSaveable(stateSaver = ExpandedTopicsSaver) { mutableStateOf(emptySet<Long>()) }
+            val display = if (iosCards) order else InboxOrder.DATE
+            val rows = remember(state.items, state.nowMillis, display, expanded) {
+                when (display) {
+                    InboxOrder.TOPIC -> notificationTopicRows(state.items, expanded)
+                    InboxOrder.RECENT, InboxOrder.DATE -> notificationRows(state.items, state.nowMillis, groupByDate = display == InboxOrder.DATE)
+                }
             }
             // fillMaxSize for the same reason 私信's list has it: a list shorter than the screen
             // leaves the rest of the page dispatching nothing, and the gesture that reopens the
@@ -604,7 +612,12 @@ private fun BoxScope.NotificationGroup(
                 ),
             ) {
                 if (iosCards) {
-                    item(key = "notification-order") { NotificationOrder(grouped, onToggle = { grouped = !grouped }) }
+                    item(key = "notification-order") {
+                        NotificationOrder(order) { selected ->
+                            order = selected
+                            expanded = emptySet()
+                        }
+                    }
                 }
                 items(rows, key = NotificationListRow::key) { row ->
                     when (row) {
@@ -614,20 +627,29 @@ private fun BoxScope.NotificationGroup(
                             contentPadding = ListGroupLabelPadding,
                         )
 
-                        is NotificationListRow.Item ->
+                        is NotificationListRow.Topic -> NotificationTopicHeader(row, expanded = row.postId in expanded) {
+                            expanded = if (row.postId in expanded) expanded - row.postId else expanded + row.postId
+                        }
+
+                        is NotificationListRow.Item -> key(display, state.selectedTab) {
                             NotificationRow(
                                 item = row.item,
                                 first = row.first,
                                 last = row.last,
+                                inTopic = row.inTopic,
                                 nowMillis = state.nowMillis,
                                 onClick = { onNotificationClick(row.item) },
                             )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private val InboxOrderSaver = Saver<InboxOrder, String>(save = { it.name }, restore = { InboxOrder.valueOf(it) })
+private val ExpandedTopicsSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
 
 private fun NotificationDay.label(): StringResource =
     when (this) {
@@ -649,18 +671,19 @@ private fun NotificationRow(
     item: ForumNotification,
     first: Boolean,
     last: Boolean,
+    inTopic: Boolean,
     nowMillis: Long,
     onClick: () -> Unit,
 ) {
     if (LocalIosReadingCards.current) {
-        RefinedNotificationRow(item, nowMillis, onClick)
+        RefinedNotificationRow(item, nowMillis, inTopic, onClick)
         return
     }
     val sentenceStyle = MaterialTheme.typography.bodySmall
     GroupedListItem(
         first = first,
         last = last,
-        enabled = item.postId != null,
+        enabled = item.targetPostId != null,
         onClick = onClick,
         verticalAlignment = Alignment.Top,
         contentPadding = NotificationRowPadding,

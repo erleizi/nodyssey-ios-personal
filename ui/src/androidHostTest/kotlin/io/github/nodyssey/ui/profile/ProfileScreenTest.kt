@@ -12,6 +12,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.nodyssey.data.AttendanceMode
+import io.github.nodyssey.data.attendance.AttendanceOwner
 import io.github.plaza.core.net.SiteError
 import io.github.plaza.designsys.theme.PlazaTheme
 import org.junit.Assert.assertEquals
@@ -29,6 +31,37 @@ import org.robolectric.annotation.GraphicsMode
 class ProfileScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun `enabling never chooses for the user and switching accounts discards an open chooser`() {
+        var state by mutableStateOf(ProfileUiState(isSignedIn = true, uid = 101, generation = 1, displayName = "first", autoAvailable = true))
+        val choices = mutableListOf<Pair<AttendanceOwner, AttendanceMode?>>()
+        composeRule.setContent {
+            PlazaTheme {
+                ProfileScreen(
+                    state = state, destinations = ProfileDestinations(), onSignIn = {}, onRetry = {}, onOpenWebsite = {},
+                    onVerify = {}, onAttendance = {}, onAttendanceBoard = {},
+                    onSetAutoMode = { owner, mode ->
+                        choices += owner to mode
+                        state = state.copy(autoMode = mode)
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithText("前台自动签到").performClick()
+        composeRule.runOnIdle {
+            assertTrue(choices.isEmpty())
+            state = state.copy(uid = 202, generation = 2, displayName = "second")
+        }
+        composeRule.onNodeWithText("固定").assertDoesNotExist()
+        composeRule.onNodeWithText("前台自动签到").performClick()
+        composeRule.onNodeWithText("固定").performClick()
+        composeRule.onNodeWithText("前台自动签到").performClick()
+        composeRule.runOnIdle {
+            val owner = AttendanceOwner(202, 2)
+            assertEquals(listOf(owner to AttendanceMode.FIXED_FIVE, owner to null), choices)
+        }
+    }
 
     @Test
     fun `signed attendance shows gain and opens the board`() {

@@ -16,7 +16,12 @@ internal sealed interface NotificationListRow {
         override val key get() = "day-${bucket.name}"
     }
 
-    data class Item(val item: ForumNotification, val first: Boolean, val last: Boolean) : NotificationListRow {
+    /** A disclosure only. It deliberately has no event id, destination floor or read sources. */
+    data class Topic(val postId: Long, val title: String?, val count: Int, val unread: Int) : NotificationListRow {
+        override val key get() = "topic-$postId"
+    }
+
+    data class Item(val item: ForumNotification, val first: Boolean, val last: Boolean, val inTopic: Boolean = false) : NotificationListRow {
         override val key get() = item.id
     }
 }
@@ -42,6 +47,41 @@ internal fun notificationRows(
     }.entries.sortedBy { it.key.ordinal }.flatMap { (bucket, rows) ->
         listOf(NotificationListRow.Day(bucket)) + rows.mapIndexed { index, item ->
             NotificationListRow.Item(item, first = index == 0, last = index == rows.lastIndex)
+        }
+    }
+}
+
+internal val ForumNotification.targetPostId: Long? get() = postId?.takeIf { it > 0 }
+
+/**
+ * A post is a disclosure, not another event. Keep the repository's folded events (and their keys,
+ * sources and floors) intact. An absent/invalid target is a single row even if its title matches.
+ * A stable newest-first pass orders both headers and children; untimed rows keep their source order.
+ */
+internal fun notificationTopicRows(items: List<ForumNotification>, expanded: Set<Long>): List<NotificationListRow> {
+    val latestFirst = items.sortedByDescending(ForumNotification::createdAtMillis)
+    val byPost = latestFirst.groupBy(ForumNotification::targetPostId)
+    val shown = mutableSetOf<Long>()
+    return buildList {
+        for (event in latestFirst) {
+            val postId = event.targetPostId
+            if (postId == null || byPost.getValue(postId).size == 1) {
+                add(NotificationListRow.Item(event, first = true, last = true))
+                continue
+            }
+            if (!shown.add(postId)) continue
+            val events = byPost.getValue(postId)
+            add(
+                NotificationListRow.Topic(
+                    postId = postId,
+                    title = events.firstNotNullOfOrNull { it.threadTitle?.takeIf(String::isNotBlank) },
+                    count = events.size,
+                    unread = events.count(ForumNotification::isUnread),
+                ),
+            )
+            if (postId in expanded) {
+                events.forEach { add(NotificationListRow.Item(it, first = true, last = true, inTopic = true)) }
+            }
         }
     }
 }

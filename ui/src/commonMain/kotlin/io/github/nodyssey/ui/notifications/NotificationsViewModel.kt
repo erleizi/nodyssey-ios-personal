@@ -26,8 +26,11 @@ import io.github.nodyssey.ui.postlist.toSiteError
 import io.github.plaza.core.AppClock
 import io.github.plaza.core.net.SiteError
 import io.github.plaza.core.runCatchingExceptCancellation
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,13 +52,18 @@ class NotificationsViewModel(
     private val conversationOrganizerStore: ConversationOrganizerStore? = null,
     userNoteStore: UserNoteStore? = null,
 ) : ViewModel() {
-    private val _uiState =
-        MutableStateFlow(NotificationsUiState(isSignedIn = session.state.value.isSignedIn))
+    private val _uiState = MutableStateFlow(
+        session.state.value.let { NotificationsUiState(isSignedIn = it.isSignedIn, sessionGeneration = it.generation) },
+    )
     val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private var pickerJob: Job? = null
     private val pinMutex = Mutex()
-    private var visibleGeneration = session.state.value.generation
+
+    // A folded read can suspend between its reply and mention requests. Cancel unfinished reads
+    // on access changes, without cancelling them merely because the reader opened a different tab.
+    private val rowReads = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+    private var visibleGeneration = _uiState.value.sessionGeneration
     private fun sameAccess(generation: Int = visibleGeneration): Boolean = session.state.value.let { it.isSignedIn && it.generation == generation }
 
     val canOrganizeConversations: Boolean get() = conversationOrganizerStore != null
@@ -74,7 +82,10 @@ class NotificationsViewModel(
                 pickerJob?.cancel()
                 val changed = visibleGeneration != value.generation
                 visibleGeneration = value.generation
-                if (changed && value.isSignedIn) repository.clearCounts()
+                if (changed) {
+                    rowReads.coroutineContext.cancelChildren()
+                    if (value.isSignedIn) repository.clearCounts()
+                }
                 _uiState.update {
                     if (!changed && value.isSignedIn) {
                         it.copy(isSignedIn = true)
@@ -83,6 +94,7 @@ class NotificationsViewModel(
                         // notification rows, read counts, picker results or active filter text.
                         NotificationsUiState(
                             isSignedIn = value.isSignedIn,
+                            sessionGeneration = value.generation,
                             selectedTab = it.selectedTab,
                             pinnedConversations = it.pinnedConversations,
                             userNotes = it.userNotes,
@@ -234,18 +246,28 @@ class NotificationsViewModel(
      * survived being acted on — through a refresh, and through a restart.
      */
     fun markOpened(id: String) {
-        val generation = visibleGeneration
-        if (!sameAccess(generation)) return
-        val item = _uiState.value.items.firstOrNull { it.id == id } ?: return
-        _uiState.update { state ->
-            state.copy(items = state.items.map { if (it.id == id) it.read() else it })
+        val state = _uiState.value
+        val item = state.items.firstOrNull { it.id == id } ?: return
+        markOpened(item, state.sessionGeneration)
+    }
+
+    /** A queued tap must still name this session's event and destination after a refresh or tab switch. */
+    internal fun markOpened(rendered: ForumNotification, generation: Int): Boolean {
+        if (!sameAccess(generation)) return false
+        val state = _uiState.value
+        if (state.sessionGeneration != generation || state.selectedTab != NotificationTab.INTERACTIONS) return false
+        val item = state.items.firstOrNull { it.id == rendered.id } ?: return false
+        if (item.targetPostId == null || item.postId != rendered.postId || item.floor != rendered.floor) return false
+        if (!item.isUnread) return true
+        _uiState.update { current ->
+            current.copy(items = current.items.map { if (it.id == item.id) it.read() else it })
         }
-        if (!item.isUnread) return
-        viewModelScope.launch {
+        rowReads.launch {
             // Every group the row arrived in, not just the one whose sentence it is showing: a
             // folded row is two unread rows on the server.
             if (sameAccess(generation)) runCatchingExceptCancellation { repository.markViewed(item.sources) }
         }
+        return true
     }
 
     /**
@@ -400,6 +422,8 @@ data class NotificationsUiState(
     val conversationFilter: String = "",
     val conversationsLoaded: Boolean = false,
     val organizationFailed: Boolean = false,
+    /** Scope disclosure, scroll and tap state to the same access boundary as the loaded rows. */
+    val sessionGeneration: Int = 0,
 ) {
     /** Filtering never changes the source list or the loading/error/account-empty decisions. */
     val organizedConversations: List<MessageConversation>

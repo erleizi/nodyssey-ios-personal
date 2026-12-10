@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_search_open">搜尋瀏覽紀錄</string>
+    <string name="history_search_close">結束紀錄搜尋</string>
+    <string name="history_search_hint">貼文標題、作者或看板</string>
+    <string name="history_search_empty">沒有符合的瀏覽紀錄</string>
+    <string name="history_search_empty_hint">試試其他關鍵字；清除搜尋不會刪除瀏覽紀錄。</string>
+    <string name="thread_reply_receipt">已回覆</string>
+    <string name="thread_reply_receipt_view">查看</string>
+</resources>

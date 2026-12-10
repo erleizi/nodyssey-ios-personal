@@ -10,10 +10,14 @@ import io.github.nodyssey.core.NodeSeekSite
 import io.github.nodyssey.data.AssetsRepository
 import io.github.nodyssey.data.AttendanceBoardEntry
 import io.github.nodyssey.data.AttendanceMode
-import io.github.nodyssey.data.AttendanceStatus
 import io.github.nodyssey.data.ProfileRepository
 import io.github.nodyssey.data.UserProfile
+import io.github.nodyssey.data.attendance.AttendanceOutcome
+import io.github.nodyssey.data.attendance.AttendanceOwner
+import io.github.nodyssey.data.attendance.AttendanceRepository
+import io.github.nodyssey.data.attendance.AttendanceStatus
 import io.github.nodyssey.data.session.SessionRepository
+import io.github.nodyssey.data.session.SessionState
 import io.github.nodyssey.di.AppContainer
 import io.github.nodyssey.ui.postlist.toSiteError
 import io.github.plaza.core.net.SiteError
@@ -22,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -45,210 +50,143 @@ class ProfileViewModel(
     private val session: SessionRepository,
     private val profileRepository: ProfileRepository,
     private val assetsRepository: AssetsRepository,
+    private val attendance: AttendanceRepository,
 ) : ViewModel() {
     private var loadJob: Job? = null
     private var profileJob: Job? = null
     private var attendanceJob: Job? = null
     private var attendanceBoardJob: Job? = null
     private var signInJob: Job? = null
-    private var attendanceCheckedUid: Long? = null
-    private val _uiState =
-        MutableStateFlow(
-            ProfileUiState(
-                isSignedIn = session.state.value.isSignedIn,
-                isLoading = session.state.value.isSignedIn,
-            ),
-        )
+    private var modeJob: Job? = null
+    private var chooserOwner: AttendanceOwner? = null
+    private var boundOwner: AttendanceOwner? = null
+    private val _uiState = MutableStateFlow(ProfileUiState(isSignedIn = session.state.value.isSignedIn, isLoading = session.state.value.isSignedIn))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     init {
-        assetsRepository
-            .observeAttendanceStatus()
-            .filterNotNull()
-            .onEach(::applyAttendanceStatus)
-            .launchIn(viewModelScope)
-        session.state
-            .distinctUntilChangedBy { it.generation }
-            .onEach { value ->
-                if (value.isSignedIn) {
-                    observeAndRefresh(value.fingerprint)
-                } else {
-                    loadJob?.cancel()
-                    profileJob?.cancel()
-                    attendanceJob?.cancel()
-                    attendanceBoardJob?.cancel()
-                    signInJob?.cancel()
-                    attendanceCheckedUid = null
-                    _uiState.value = ProfileUiState()
-                }
-            }.launchIn(viewModelScope)
+        attendance.status.filterNotNull().onEach(::applyAttendanceStatus).launchIn(viewModelScope)
+        session.state.distinctUntilChangedBy { it.generation }.onEach { stamp ->
+            listOf(loadJob, profileJob, attendanceJob, attendanceBoardJob, signInJob, modeJob).forEach { it?.cancel() }
+            boundOwner = null
+            chooserOwner = null
+            _uiState.value = ProfileUiState(isSignedIn = stamp.isSignedIn, isLoading = stamp.isSignedIn, generation = stamp.generation)
+            if (stamp.isSignedIn) {
+                profileJob = profileRepository.observeProfile(stamp.fingerprint).filterNotNull().onEach { install(it, stamp) }.launchIn(viewModelScope)
+                refresh()
+            }
+        }.launchIn(viewModelScope)
+    }
+
+    private fun install(profile: UserProfile, stamp: SessionState) {
+        if (session.state.value != stamp) return
+        val owner = AttendanceOwner(profile.uid, stamp.generation)
+        _uiState.update { current ->
+            val base = if (owner == current.owner) current else ProfileUiState(isSignedIn = true, isLoading = current.isLoading, generation = stamp.generation)
+            base.withProfile(profile)
+        }
+        if (boundOwner != owner) {
+            boundOwner = owner
+            chooserOwner = null
+            modeJob?.cancel()
+            if (attendance.supportsAutomatic) {
+                modeJob = attendance.mode(owner.uid).catch { /* Unreadable consent stays unavailable. */ }.onEach { mode ->
+                    updateOwner(owner) { it.copy(autoAvailable = true, autoMode = mode) }
+                }.launchIn(viewModelScope)
+            }
+            refreshAttendance()
+        }
+    }
+
+    private fun updateOwner(owner: AttendanceOwner, transform: (ProfileUiState) -> ProfileUiState) {
+        _uiState.update { if (it.owner == owner && session.state.value.generation == owner.generation) transform(it) else it }
     }
 
     fun refresh() {
-        if (!session.state.value.isSignedIn) return
-        refresh(session.state.value.fingerprint)
+        val stamp = session.state.value.takeIf { it.isSignedIn } ?: return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            runCatchingExceptCancellation {
+                profileRepository.refreshProfile(stamp.fingerprint)
+                profileRepository.observeProfile(stamp.fingerprint).filterNotNull().first()
+            }.onSuccess { profile ->
+                install(profile, stamp)
+                if (session.state.value == stamp) _uiState.update { it.copy(isLoading = false) }
+            }.onFailure { error ->
+                if (session.state.value == stamp) _uiState.update { it.copy(isLoading = false, error = error.toSiteError()) }
+            }
+        }
     }
 
-    /** Re-checks today's receipt when the retained profile tab becomes active again. */
+    /** Returning to this tab only reads a receipt. Automatic writes are triggered by UIKit. */
     fun refreshAttendance() {
-        _uiState.value.uid?.let(::refreshAttendance)
-    }
-
-    private fun observeAndRefresh(sessionFingerprint: Int) {
-        loadJob?.cancel()
-        profileJob?.cancel()
+        val owner = uiState.value.owner ?: return
         attendanceJob?.cancel()
-        attendanceBoardJob?.cancel()
-        signInJob?.cancel()
-        attendanceCheckedUid = null
-        _uiState.value = ProfileUiState(isSignedIn = true, isLoading = true)
-        profileJob =
-            profileRepository
-                .observeProfile(sessionFingerprint)
-                .filterNotNull()
-                .onEach { profile ->
-                    _uiState.update { current ->
-                        profile.toUiState().copy(
-                            isLoading = current.isLoading,
-                            error = current.error,
-                            isCheckingAttendance =
-                            current.isCheckingAttendance.takeIf { current.uid == profile.uid } ?: false,
-                            attendanceKnown =
-                            current.attendanceKnown.takeIf { current.uid == profile.uid } ?: false,
-                            hasSignedInToday =
-                            current.hasSignedInToday.takeIf { current.uid == profile.uid } ?: false,
-                            attendanceGain =
-                            current.attendanceGain.takeIf { current.uid == profile.uid },
-                            attendanceMessage =
-                            current.attendanceMessage.takeIf { current.uid == profile.uid },
-                            choosingAttendanceMode =
-                            current.choosingAttendanceMode.takeIf { current.uid == profile.uid } ?: false,
-                            isSigningIn = current.isSigningIn.takeIf { current.uid == profile.uid } ?: false,
-                            attendanceFailure =
-                            current.attendanceFailure.takeIf { current.uid == profile.uid },
-                            boardOpen = current.boardOpen.takeIf { current.uid == profile.uid } ?: false,
-                            isLoadingBoard =
-                            current.isLoadingBoard.takeIf { current.uid == profile.uid } ?: false,
-                            board = current.board.takeIf { current.uid == profile.uid }.orEmpty(),
-                            boardError = current.boardError.takeIf { current.uid == profile.uid },
-                        )
-                    }
-                    if (attendanceCheckedUid != profile.uid) refreshAttendance(profile.uid)
-                }.launchIn(viewModelScope)
-        refresh(sessionFingerprint)
-    }
-
-    private fun refresh(sessionFingerprint: Int) {
-        loadJob?.cancel()
-        loadJob =
-            viewModelScope.launch {
-                _uiState.update { it.copy(isSignedIn = true, isLoading = true, error = null) }
-                runCatchingExceptCancellation {
-                    profileRepository.refreshProfile(sessionFingerprint)
-                    // The write above is complete, but Room delivers invalidations asynchronously.
-                    // Read the same SSOT flow before clearing loading so an empty frame cannot appear.
-                    profileRepository.observeProfile(sessionFingerprint).filterNotNull().first()
-                }.onSuccess { profile ->
-                    _uiState.update { current ->
-                        profile.toUiState().copy(
-                            isCheckingAttendance = current.isCheckingAttendance,
-                            attendanceKnown = current.attendanceKnown,
-                            hasSignedInToday = current.hasSignedInToday,
-                            attendanceGain = current.attendanceGain,
-                            attendanceMessage = current.attendanceMessage,
-                            choosingAttendanceMode = current.choosingAttendanceMode,
-                            isSigningIn = current.isSigningIn,
-                            attendanceFailure = current.attendanceFailure,
-                            boardOpen = current.boardOpen,
-                            isLoadingBoard = current.isLoadingBoard,
-                            board = current.board,
-                            boardError = current.boardError,
-                        )
-                    }
-                }
-                    .onFailure { throwable ->
-                        _uiState.update {
-                            it.copy(isLoading = false, error = throwable.toSiteError())
-                        }
-                    }
+        val cached = attendance.status.value?.takeIf { it.owner == owner && attendance.isCurrent(it) }
+        if (cached != null) {
+            applyAttendanceStatus(cached)
+        } else {
+            updateOwner(owner) {
+                it.copy(attendanceKnown = false, hasSignedInToday = false, attendanceGain = null, attendanceOutcome = null)
             }
-    }
-
-    private fun refreshAttendance(uid: Long) {
-        attendanceJob?.cancel()
-        attendanceCheckedUid = uid
-        attendanceJob =
-            viewModelScope.launch {
-                _uiState.update { current ->
-                    if (current.uid == uid) current.copy(isCheckingAttendance = true) else current
+        }
+        attendanceJob = viewModelScope.launch {
+            updateOwner(owner) { it.copy(isCheckingAttendance = true) }
+            val result = runCatchingExceptCancellation { attendance.check(owner) }.getOrNull()
+            if (result != null) {
+                applyAttendanceStatus(result)
+            } else {
+                updateOwner(owner) {
+                    it.copy(isCheckingAttendance = false, attendanceOutcome = AttendanceOutcome.UNKNOWN, hasSignedInToday = false, attendanceGain = null)
                 }
-                runCatchingExceptCancellation { assetsRepository.refreshAttendanceStatus(uid) }
-                    .onSuccess(::applyAttendanceStatus)
-                    .onFailure {
-                        _uiState.update { current ->
-                            if (current.uid == uid) current.copy(isCheckingAttendance = false) else current
-                        }
-                    }
             }
+        }
     }
 
     private fun applyAttendanceStatus(status: AttendanceStatus) {
-        _uiState.update { current ->
-            if (current.uid != status.uid) {
-                current
-            } else {
-                current.copy(
-                    isCheckingAttendance = false,
-                    attendanceKnown = true,
-                    hasSignedInToday = status.hasSignedIn,
-                    attendanceGain = status.gain,
-                )
+        if (!attendance.isCurrent(status)) return
+        updateOwner(status.owner) {
+            it.copy(isCheckingAttendance = false, attendanceKnown = true, hasSignedInToday = status.hasSignedIn, attendanceGain = status.answer.gain, attendanceOutcome = status.answer.outcome)
+        }
+    }
+
+    fun setAutoMode(owner: AttendanceOwner, mode: AttendanceMode?) {
+        if (uiState.value.owner != owner) return
+        viewModelScope.launch {
+            runCatchingExceptCancellation { attendance.setMode(owner, mode) }.onFailure { error ->
+                updateOwner(owner) { it.copy(attendanceFailure = error.toSiteError()) }
             }
         }
     }
 
     fun requestAttendance() {
-        _uiState.update { it.copy(choosingAttendanceMode = true) }
+        val owner = uiState.value.owner ?: return
+        chooserOwner = owner
+        updateOwner(owner) { it.copy(choosingAttendanceMode = true) }
     }
 
     fun dismissAttendanceChooser() {
+        chooserOwner = null
         _uiState.update { it.copy(choosingAttendanceMode = false) }
     }
 
-    /**
-     * Signs in for the day without leaving 我的.
-     *
-     * The button used to push 账户与成长 with the chooser pre-opened, which turned one tap into a
-     * screen the user then had to back out of — and, because the pushed key still asked for the
-     * chooser, backing out reopened it. The sign-in itself is one request against a repository this
-     * screen already holds, so it happens here and the shared [AttendanceStatus] keeps 账户与成长 in
-     * agreement.
-     */
     fun signInForToday(mode: AttendanceMode) {
-        if (signInJob?.isActive == true) return
-        signInJob =
-            viewModelScope.launch {
-                _uiState.update { it.copy(isSigningIn = true, choosingAttendanceMode = false) }
-                runCatchingExceptCancellation { assetsRepository.signInForToday(mode) }
-                    .onSuccess { result ->
-                        _uiState.update {
-                            it.copy(
-                                isSigningIn = false,
-                                attendanceKnown = true,
-                                hasSignedInToday = true,
-                                attendanceGain = result.gain ?: it.attendanceGain,
-                                attendanceMessage = result.message,
-                            )
-                        }
-                        // Chicken earned is chicken the header is showing, so the profile is re-read
-                        // rather than patched locally.
-                        refresh()
-                    }.onFailure { throwable ->
-                        _uiState.update {
-                            it.copy(isSigningIn = false, attendanceFailure = throwable.toSiteError())
-                        }
+        val owner = chooserOwner ?: return
+        dismissAttendanceChooser()
+        if (owner != uiState.value.owner || signInJob?.isActive == true) return
+        signInJob = viewModelScope.launch {
+            updateOwner(owner) { it.copy(isSigningIn = true) }
+            try {
+                runCatchingExceptCancellation { attendance.manual(owner.generation, owner.uid, mode) }.onSuccess { result ->
+                    if (result != null && attendance.isCurrent(result)) {
+                        applyAttendanceStatus(result)
+                        if (result.hasSignedIn) refresh()
                     }
+                }.onFailure { error -> updateOwner(owner) { it.copy(attendanceFailure = error.toSiteError()) } }
+            } finally {
+                updateOwner(owner) { it.copy(isSigningIn = false) }
             }
+        }
     }
 
     /** Clears the sign-in failure once its snackbar has been shown. */
@@ -297,30 +235,31 @@ class ProfileViewModel(
                         session = container.sessionRepository,
                         profileRepository = container.profileRepository,
                         assetsRepository = container.assetsRepository,
+                        attendance = container.attendanceRepository,
                     )
                 }
             }
     }
 }
 
-private fun UserProfile.toUiState(): ProfileUiState {
+private fun ProfileUiState.withProfile(profile: UserProfile): ProfileUiState {
     // Year and month travel as numbers and the screen owns the wording — the one label this used
     // to format here was the only user-visible copy a ViewModel in this module built by hand.
-    val match = createdAt?.let(REGISTERED_YEAR_MONTH::find)
+    val match = profile.createdAt?.let(REGISTERED_YEAR_MONTH::find)
     val year = match?.groupValues?.get(1)?.toIntOrNull()
     val month = match?.groupValues?.get(2)?.toIntOrNull()
     val complete = year != null && month != null
-    return ProfileUiState(
+    return copy(
         isSignedIn = true,
-        uid = uid,
-        displayName = name,
-        avatarUrl = avatarUrl,
-        level = rank?.let { "Lv $it" },
-        rank = rank,
+        uid = profile.uid,
+        displayName = profile.name,
+        avatarUrl = profile.avatarUrl,
+        level = profile.rank?.let { "Lv $it" },
+        rank = profile.rank,
         registeredYear = if (complete) year else null,
         registeredMonth = if (complete) month else null,
-        chickenCount = chickenCount,
-        starCount = starCount,
+        chickenCount = profile.chickenCount,
+        starCount = profile.starCount,
     )
 }
 
@@ -339,13 +278,15 @@ data class ProfileUiState(
     val registeredMonth: Int? = null,
     val chickenCount: Int? = null,
     val starCount: Int? = null,
+    val generation: Int = -1,
+    val attendanceOutcome: AttendanceOutcome? = null,
+    val autoAvailable: Boolean = false,
+    val autoMode: AttendanceMode? = null,
     val isCheckingAttendance: Boolean = false,
     /** Whether today's receipt has been read at least once; a re-check never un-answers it. */
     val attendanceKnown: Boolean = false,
     val hasSignedInToday: Boolean = false,
     val attendanceGain: Int? = null,
-    /** The site's own sentence about today's sign-in, shown when it did not answer with a count. */
-    val attendanceMessage: String? = null,
     /** True while the 随机 / 固定 5 个 chooser is on screen. */
     val choosingAttendanceMode: Boolean = false,
     val isSigningIn: Boolean = false,
@@ -355,6 +296,7 @@ data class ProfileUiState(
     val board: List<AttendanceBoardEntry> = emptyList(),
     val boardError: SiteError? = null,
 ) {
+    val owner: AttendanceOwner? get() = uid?.let { AttendanceOwner(it, generation) }
     val hasProfile: Boolean
         get() = uid != null && displayName.isNotBlank()
 

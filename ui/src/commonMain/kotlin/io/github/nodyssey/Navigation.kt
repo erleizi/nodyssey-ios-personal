@@ -187,7 +187,7 @@ fun MainNavigation(
 
     /** A share from another app, on its way to the new-post editor — see [PendingComposerShare]. */
     val pendingComposerShare = remember { PendingComposerShare() }
-    val pendingAttendance = remember { PendingAttendance() }
+    val pendingAttendance = remember(container) { PendingAttendance(container.attendanceRepository::activeGeneration) }
 
     var currentTab by rememberSaveable { mutableStateOf(TopLevelDestination.tabFor(initialTab)) }
     // An old launcher may still request NOTIFICATIONS; it is a page over home, never a third root.
