@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -54,12 +55,12 @@ import io.github.nodyssey.ui.resources.vote_compose_remove_option
 import io.github.nodyssey.ui.resources.vote_compose_title
 import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.PlazaSpinner
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Sizes
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.TABULAR_FIGURES
 import org.jetbrains.compose.resources.stringResource
-
 /** How a vote creation is going, so the dialog can wait and report without owning the request. */
 sealed interface VoteCreationState {
     data object Idle : VoteCreationState
@@ -113,6 +114,7 @@ fun VoteComposeDialog(
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                 )
 
                 options.forEachIndexed { index, option ->
@@ -124,6 +126,7 @@ fun VoteComposeDialog(
                             singleLine = true,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                         )
                         // Two is the floor: a vote with one option is not a question. Below it the
                         // button is absent rather than greyed — a disabled cross on every row of a

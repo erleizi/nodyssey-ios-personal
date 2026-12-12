@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -83,12 +84,12 @@ import io.github.plaza.designsys.component.PlazaFieldDefaults
 import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.SectionLabel
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.paddingWithKeyboard
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun SecurityRoute(
     viewModel: SecurityViewModel,
@@ -305,6 +306,7 @@ private fun TwoFactorDialog(
                     Modifier
                         .fillMaxWidth()
                         .semantics { contentType = ContentType.Password },
+                    keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                 )
             }
         },
@@ -351,6 +353,7 @@ private fun PasswordField(
         // password form: `Password` for the credential it already holds, `NewPassword` for the two it
         // should offer to generate and then save. Without it the manager sees three anonymous boxes.
         modifier = Modifier.fillMaxWidth().semantics { this.contentType = contentType },
+        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
     )
 }
 

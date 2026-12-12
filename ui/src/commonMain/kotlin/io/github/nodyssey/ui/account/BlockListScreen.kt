@@ -89,11 +89,11 @@ import io.github.plaza.designsys.component.UnderlineTabRow
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.listAvatarSize
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun BlockListRoute(
     viewModel: BlockListViewModel,
@@ -383,7 +383,7 @@ private fun TitleRulesContent(
             },
             shape = PlazaFieldDefaults.shape,
             colors = PlazaFieldDefaults.colors(),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardOptions = (KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done)).withNativeTextInputForDiagnostics(),
             keyboardActions = KeyboardActions(onDone = { if (canAdd) onAdd() }),
             trailingIcon = {
                 TextButton(onClick = onAdd, enabled = canAdd) {
@@ -491,11 +491,12 @@ private fun AddBlockField(
         placeholder = { Text(stringResource(Res.string.account_block_add_placeholder)) },
         shape = PlazaFieldDefaults.shape,
         colors = PlazaFieldDefaults.colors(),
-        keyboardOptions =
-        KeyboardOptions(
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Done,
-        ),
+        keyboardOptions = (
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            )
+            ).withNativeTextInputForDiagnostics(),
         keyboardActions = KeyboardActions(onDone = { submit() }),
         trailingIcon = {
             TextButton(onClick = submit, enabled = name.isNotBlank() && !isBlocking) {

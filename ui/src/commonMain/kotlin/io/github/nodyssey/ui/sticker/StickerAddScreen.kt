@@ -163,12 +163,12 @@ import io.github.plaza.designsys.component.SectionNote
 import io.github.plaza.designsys.component.TabLabel
 import io.github.plaza.designsys.component.UnderlineTabRow
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.image.allowMeteredImage
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.readableWidth
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-
 /**
  * 添加表情 (1c–1e, 2a): paste links, pick from the connected image host, upload new ones, or
  * subscribe to a GitHub repository's folders.
@@ -346,6 +346,7 @@ private fun ColumnScope.LinkTab(
         minLines = 3,
         maxLines = 6,
         modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
     )
     if (previews.isNotEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -807,7 +808,7 @@ private fun ColumnScope.GitHubTab(
         },
         placeholder = { Text(stringResource(Res.string.sticker_github_url_hint)) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+        keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Go)).withNativeTextInputForDiagnostics(),
         keyboardActions = KeyboardActions(onGo = { viewModel.loadRepo() }),
         trailingIcon = {
             TextButton(onClick = viewModel::loadRepo, enabled = url.isNotBlank()) {

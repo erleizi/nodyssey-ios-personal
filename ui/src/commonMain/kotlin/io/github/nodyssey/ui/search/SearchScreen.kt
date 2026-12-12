@@ -152,6 +152,7 @@ import io.github.plaza.designsys.component.PlazaSpinner
 import io.github.plaza.designsys.component.SectionLabel
 import io.github.plaza.designsys.component.TabLabel
 import io.github.plaza.designsys.component.UnderlineTabRow
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
@@ -160,7 +161,6 @@ import io.github.plaza.designsys.theme.cardShadow
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun SearchRoute(
     viewModel: SearchViewModel,
@@ -467,7 +467,7 @@ private fun SearchInputRow(
         }
         TextField(
             state = queryState,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).withNativeTextInputForDiagnostics(),
             onKeyboardAction = {
                 onSearch()
                 // The results are what was asked for; the keyboard would cover four of them.

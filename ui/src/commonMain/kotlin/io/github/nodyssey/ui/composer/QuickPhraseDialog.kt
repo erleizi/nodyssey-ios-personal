@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -48,9 +49,9 @@ import io.github.nodyssey.ui.resources.flow_phrases_name
 import io.github.nodyssey.ui.resources.flow_phrases_save
 import io.github.nodyssey.ui.resources.flow_phrases_title
 import io.github.nodyssey.ui.resources.flow_phrases_up
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
-
 /** Sibling of ReplyEditorSheet, not a second bottom sheet nested inside its dialog window. */
 @Composable
 internal fun QuickPhraseDialog(
@@ -78,6 +79,7 @@ internal fun QuickPhraseDialog(
                         singleLine = true,
                         enabled = !state.saving,
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                     )
                     OutlinedTextField(
                         value = body,
@@ -87,6 +89,7 @@ internal fun QuickPhraseDialog(
                         maxLines = 7,
                         enabled = !state.saving,
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                     )
                 } else {
                     if (state.phrases.isEmpty()) Text(stringResource(Res.string.flow_phrases_empty))

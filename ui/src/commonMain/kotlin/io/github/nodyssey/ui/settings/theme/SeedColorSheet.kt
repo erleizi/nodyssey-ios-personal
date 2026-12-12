@@ -71,6 +71,7 @@ import io.github.nodyssey.ui.resources.settings_seed_sheet_title
 import io.github.plaza.designsys.component.PlazaFieldDefaults
 import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.TonalTagShape
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaDarkTheme
 import io.github.plaza.designsys.theme.PlazaPaletteStyle
 import io.github.plaza.designsys.theme.PlazaSeedHct
@@ -79,7 +80,6 @@ import io.github.plaza.designsys.theme.plazaSeedColorScheme
 import io.github.plaza.designsys.theme.toPlazaSeedHct
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
-
 /**
  * 自定义种子色 — j1 卡3.
  *
@@ -207,7 +207,7 @@ internal fun SeedColorSheet(
                                 .background(color),
                         )
                     },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Ascii)).withNativeTextInputForDiagnostics(),
                     isError = parseHexColor(hex) == null,
                     shape = PlazaFieldDefaults.shape,
                     colors = PlazaFieldDefaults.colors(),
@@ -221,6 +221,7 @@ internal fun SeedColorSheet(
                     shape = PlazaFieldDefaults.shape,
                     colors = PlazaFieldDefaults.colors(),
                     modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                 )
             }
 

@@ -28,9 +28,9 @@ import io.github.nodyssey.ui.resources.Res
 import io.github.nodyssey.ui.resources.history_search_close
 import io.github.nodyssey.ui.resources.history_search_hint
 import io.github.nodyssey.ui.resources.search_clear_query
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import org.jetbrains.compose.resources.stringResource
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HistorySearchBar(field: TextFieldState, focusOnOpen: Boolean, onFocused: () -> Unit, onClose: () -> Unit) {
@@ -45,7 +45,7 @@ internal fun HistorySearchBar(field: TextFieldState, focusOnOpen: Boolean, onFoc
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 placeholder = { Text(stringResource(Res.string.history_search_hint)) },
                 lineLimits = TextFieldLineLimits.SingleLine,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).withNativeTextInputForDiagnostics(),
                 onKeyboardAction = {
                     manager.clearFocus()
                     keyboard?.hide()

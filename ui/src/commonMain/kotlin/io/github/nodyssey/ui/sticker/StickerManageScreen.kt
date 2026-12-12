@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -155,13 +156,13 @@ import io.github.plaza.designsys.component.groupSlice
 import io.github.plaza.designsys.component.groupedRowTitleStyle
 import io.github.plaza.designsys.component.rememberClipboardCopy
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.readableWidth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-
 /** 表情管理 (1g): every group of the panel in one list, and where they come from. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -788,6 +789,7 @@ private fun CustomCdnDialog(
                     )
                 },
                 isError = !valid && value.isNotBlank(),
+                keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
             )
         },
         confirmButton = { TextButton(onClick = { onSave(value) }, enabled = valid) { Text(stringResource(Res.string.action_save)) } },
@@ -903,6 +905,7 @@ private fun ImportDialog(
                         },
                         maxLines = 6,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                     )
                     Text(
                         stringResource(Res.string.sticker_backup_import_note),

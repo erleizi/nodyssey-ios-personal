@@ -56,13 +56,13 @@ import io.github.nodyssey.ui.resources.sign_in_2fa_title
 import io.github.nodyssey.ui.resources.sign_in_submitting
 import io.github.nodyssey.ui.resources.sign_in_use_web
 import io.github.plaza.designsys.component.digitsOnly
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.TABULAR_FIGURES
 import io.github.plaza.designsys.theme.paddingWithKeyboard
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.stringResource
-
 /**
  * Card 3 of h1 — 两步验证.
  *
@@ -233,13 +233,14 @@ private fun CodeBoxes(
         enabled = enabled,
         inputTransformation = digitsOnly(TWO_FACTOR_CODE_LENGTH),
         lineLimits = TextFieldLineLimits.SingleLine,
-        keyboardOptions =
-        KeyboardOptions(
-            // NumberPassword rather than Number: it brings the digit pad without the suggestion strip
-            // offering to complete a one-time code from somewhere else.
-            keyboardType = KeyboardType.NumberPassword,
-            imeAction = ImeAction.Done,
-        ),
+        keyboardOptions = (
+            KeyboardOptions(
+                // NumberPassword rather than Number: it brings the digit pad without the suggestion strip
+                // offering to complete a one-time code from somewhere else.
+                keyboardType = KeyboardType.NumberPassword,
+                imeAction = ImeAction.Done,
+            )
+            ).withNativeTextInputForDiagnostics(),
         onKeyboardAction = { onSubmit() },
         // The real text is never drawn — the boxes below render it. Both brushes go transparent
         // rather than the field being moved off-screen, which is what keeps the caret, the IME anchor

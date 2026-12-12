@@ -108,6 +108,7 @@ import io.github.plaza.designsys.component.PlazaExtendedFab
 import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.StatusView
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Sizes
@@ -117,7 +118,6 @@ import io.github.plaza.designsys.theme.TABULAR_FIGURES
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun BookmarksRoute(
     viewModel: BookmarksViewModel,
@@ -583,7 +583,7 @@ private fun BookmarkSearchField(
                 }
             }
         },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).withNativeTextInputForDiagnostics(),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         colors =
         TextFieldDefaults.colors(

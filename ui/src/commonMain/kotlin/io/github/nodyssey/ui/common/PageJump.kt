@@ -86,6 +86,7 @@ import io.github.nodyssey.ui.resources.page_jump_unit_floor
 import io.github.nodyssey.ui.resources.page_jump_unit_page
 import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.TonalTile
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.ControlShape
 import io.github.plaza.designsys.theme.LocalEinkMode
 import io.github.plaza.designsys.theme.LocalPlazaLayers
@@ -95,7 +96,6 @@ import io.github.plaza.designsys.theme.TABULAR_FIGURES
 import io.github.plaza.designsys.theme.cardBorderStroke
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
 /*
  * The page control for the screens that read a paged site list as one continuous scroll.
  *
@@ -497,7 +497,7 @@ private fun PageNumberField(
             singleLine = true,
             textStyle = FieldNumberStyle.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+            keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go)).withNativeTextInputForDiagnostics(),
             keyboardActions = KeyboardActions(onGo = { go() }),
             // As wide as what is typed, so the total can follow the number the way 9d draws it; a
             // single-line field otherwise takes every pixel it is offered.

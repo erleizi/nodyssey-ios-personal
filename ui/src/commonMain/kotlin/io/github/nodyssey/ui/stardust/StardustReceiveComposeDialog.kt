@@ -47,11 +47,11 @@ import io.github.nodyssey.ui.resources.stardust_compose_ref_hint
 import io.github.nodyssey.ui.resources.stardust_compose_ref_support
 import io.github.nodyssey.ui.resources.stardust_compose_title
 import io.github.plaza.designsys.component.PlazaIcons
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Sizes
 import io.github.plaza.designsys.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
-
 /**
  * 插入星辰收款码 — the composer's side of a receive code.
  *
@@ -99,7 +99,7 @@ fun StardustReceiveComposeDialog(
                     onValueChange = { amount = it.filter(Char::isDigit) },
                     label = { Text(stringResource(Res.string.stardust_compose_amount)) },
                     placeholder = { Text(stringResource(Res.string.stardust_compose_amount_hint)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number)).withNativeTextInputForDiagnostics(),
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
@@ -110,7 +110,7 @@ fun StardustReceiveComposeDialog(
                     label = { Text(stringResource(Res.string.stardust_compose_ref)) },
                     placeholder = { Text(stringResource(Res.string.stardust_compose_ref_hint)) },
                     supportingText = { Text(stringResource(Res.string.stardust_compose_ref_support)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number)).withNativeTextInputForDiagnostics(),
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
@@ -123,6 +123,7 @@ fun StardustReceiveComposeDialog(
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                 )
 
                 Column(

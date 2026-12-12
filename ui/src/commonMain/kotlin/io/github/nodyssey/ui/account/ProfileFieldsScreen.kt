@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -85,6 +86,7 @@ import io.github.plaza.designsys.component.SectionNote
 import io.github.plaza.designsys.component.TonalTag
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.editor.EditorToolbar
 import io.github.plaza.designsys.editor.applyMarkdown
 import io.github.plaza.designsys.theme.LocalPlazaLayers
@@ -93,7 +95,6 @@ import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.paddingWithKeyboard
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun ProfileFieldsRoute(
     viewModel: ProfileFieldsViewModel,
@@ -244,6 +245,7 @@ fun ProfileFieldsScreen(
                                 .fillMaxWidth()
                                 .semantics { contentDescription = bioLabel }
                                 .onFocusChanged { if (it.isFocused) target = null },
+                            keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                         )
                     }
 
@@ -469,6 +471,7 @@ private fun MarkdownField(
             .semantics { contentDescription = label }
             .focusRequester(focusRequester)
             .onFocusChanged { if (it.isFocused) onFocused() },
+        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
     )
 }
 

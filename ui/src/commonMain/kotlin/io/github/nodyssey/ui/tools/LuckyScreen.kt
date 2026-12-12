@@ -84,6 +84,7 @@ import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.digitsOnly
 import io.github.plaza.designsys.component.rememberClipboardCopy
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
@@ -97,7 +98,6 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
-
 @Composable
 fun LuckyRoute(
     viewModel: LuckyViewModel,
@@ -194,7 +194,7 @@ fun LuckyScreen(
                 label = { Text(stringResource(Res.string.lucky_post_id)) },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 inputTransformation = digitsOnly(LuckyViewModel.MAX_FIELD_LENGTH),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number)).withNativeTextInputForDiagnostics(),
                 shape = PlazaFieldDefaults.shape,
                 colors = PlazaFieldDefaults.colors(),
                 modifier = Modifier.fillMaxWidth(),
@@ -212,7 +212,7 @@ fun LuckyScreen(
                     label = { Text(stringResource(Res.string.lucky_prize_count)) },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     inputTransformation = digitsOnly(LuckyViewModel.MAX_FIELD_LENGTH),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number)).withNativeTextInputForDiagnostics(),
                     shape = PlazaFieldDefaults.shape,
                     colors = PlazaFieldDefaults.colors(),
                     modifier = Modifier.weight(1f),
@@ -222,7 +222,7 @@ fun LuckyScreen(
                     label = { Text(stringResource(Res.string.lucky_start_floor)) },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     inputTransformation = digitsOnly(LuckyViewModel.MAX_FIELD_LENGTH),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number)).withNativeTextInputForDiagnostics(),
                     shape = PlazaFieldDefaults.shape,
                     colors = PlazaFieldDefaults.colors(),
                     modifier = Modifier.weight(1f),

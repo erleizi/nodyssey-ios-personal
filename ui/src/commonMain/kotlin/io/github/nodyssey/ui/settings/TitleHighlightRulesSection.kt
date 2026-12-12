@@ -26,8 +26,8 @@ import io.github.nodyssey.ui.resources.keywords_remove
 import io.github.plaza.designsys.component.GroupedListItem
 import io.github.plaza.designsys.component.PlazaFieldDefaults
 import io.github.plaza.designsys.component.SectionLabel
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import org.jetbrains.compose.resources.stringResource
-
 /** A separate opt-in list. Removing every word switches highlighting off without changing blocks. */
 @Composable
 fun TitleHighlightRulesSection(
@@ -49,7 +49,7 @@ fun TitleHighlightRulesSection(
             placeholder = { Text(stringResource(Res.string.keywords_add_placeholder)) },
             shape = PlazaFieldDefaults.shape,
             colors = PlazaFieldDefaults.colors(),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardOptions = (KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done)).withNativeTextInputForDiagnostics(),
             keyboardActions = KeyboardActions(onDone = { if (canAdd) onAdd() }),
             trailingIcon = {
                 TextButton(onClick = onAdd, enabled = canAdd) { Text(stringResource(Res.string.keywords_add_action)) }

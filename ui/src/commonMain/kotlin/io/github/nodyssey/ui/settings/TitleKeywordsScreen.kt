@@ -44,11 +44,11 @@ import io.github.plaza.designsys.component.LayerPageGutter
 import io.github.plaza.designsys.component.OneHandTopAppBar
 import io.github.plaza.designsys.component.PlazaFieldDefaults
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun TitleKeywordsRoute(
     viewModel: TitleKeywordsViewModel,
@@ -110,7 +110,7 @@ fun TitleKeywordsScreen(
                 placeholder = { Text(stringResource(Res.string.keywords_add_placeholder)) },
                 shape = PlazaFieldDefaults.shape,
                 colors = PlazaFieldDefaults.colors(),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardOptions = (KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done)).withNativeTextInputForDiagnostics(),
                 keyboardActions = KeyboardActions(onDone = { onAdd() }),
                 trailingIcon = {
                     TextButton(onClick = onAdd, enabled = state.input.isNotBlank()) {

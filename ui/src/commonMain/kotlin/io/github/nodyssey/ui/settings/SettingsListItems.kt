@@ -40,8 +40,8 @@ import io.github.plaza.designsys.component.GroupedRow
 import io.github.plaza.designsys.component.LayerPageGutter
 import io.github.plaza.designsys.component.PlazaFieldDefaults
 import io.github.plaza.designsys.component.groupedRowTitleStyle
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.Spacing
-
 /**
  * One group: a single [GroupCard] around whatever it holds. Rows, but also the blocks that are not
  * rows — 主题's source picker and preset grid, 网络自检's report lines — which have no card of their own.
@@ -195,7 +195,7 @@ internal fun SettingsTextField(
         textStyle = textStyle,
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        keyboardOptions = (KeyboardOptions(keyboardType = keyboardType)).withNativeTextInputForDiagnostics(),
         visualTransformation = visualTransformation,
         supportingText = supportingText?.let { { Text(it) } },
         shape = PlazaFieldDefaults.shape,

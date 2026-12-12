@@ -88,13 +88,13 @@ import io.github.plaza.designsys.component.PlazaSpinner
 import io.github.plaza.designsys.component.SectionLabel
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.listAvatarSize
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.IosReadingCardDefaults
 import io.github.plaza.designsys.theme.LocalIosReadingCards
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.TABULAR_FIGURES
 import org.jetbrains.compose.resources.stringResource
-
 /**
  * Board 7e, redrawn as 5b — the 私信 group of the notification tab.
  *
@@ -157,6 +157,7 @@ internal fun ConversationList(
                         singleLine = true,
                         label = { Text(stringResource(Res.string.flow_messages_filter)) },
                         modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm),
+                        keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
                     )
                 }
                 if (state.organizationFailed) {
@@ -437,7 +438,7 @@ private fun NewConversationSheet(
                 onValueChange = onQueryChange,
                 singleLine = true,
                 label = { Text(stringResource(Res.string.messages_new_conversation_hint)) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).withNativeTextInputForDiagnostics(),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 shape = PlazaFieldDefaults.shape,
                 colors = PlazaFieldDefaults.colors(),

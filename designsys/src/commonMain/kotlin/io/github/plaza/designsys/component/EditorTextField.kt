@@ -70,7 +70,7 @@ fun EditorTextField(
         outputTransformation = output,
         scrollState = scrollState,
         onTextLayout = if (inlinePictures == null) null else { result -> layout = result },
-        keyboardOptions = keyboardOptions,
+        keyboardOptions = (keyboardOptions).withNativeTextInputForDiagnostics(),
         onKeyboardAction = onKeyboardAction,
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

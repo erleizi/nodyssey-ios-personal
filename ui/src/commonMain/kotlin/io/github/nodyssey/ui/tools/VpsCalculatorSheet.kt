@@ -126,13 +126,13 @@ import io.github.nodyssey.ui.resources.vps_target_currency
 import io.github.nodyssey.ui.resources.vps_today
 import io.github.plaza.core.AppClock
 import io.github.plaza.designsys.component.rememberClipboardCopy
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalIosReadingCards
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
-
 private val vpsCyclePresets = listOf(
     30 to Res.string.vps_cycle_preset_month,
     90 to Res.string.vps_cycle_preset_quarter,
@@ -382,7 +382,7 @@ internal fun VpsCalculatorPanel(
                             state = expiryState,
                             label = { Text(stringResource(Res.string.vps_expiry)) },
                             lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                            keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done)).withNativeTextInputForDiagnostics(),
                             onKeyboardAction = { hideKeyboard() },
                             modifier = Modifier.fillMaxWidth(),
                             trailingIcon = { TextButton(onClick = { pickDate = true }) { Text(stringResource(Res.string.vps_pick_date)) } },
@@ -537,11 +537,13 @@ internal fun CalculatorNumber(state: TextFieldState, label: String, integer: Boo
         state = state,
         label = { Text(label) },
         lineLimits = TextFieldLineLimits.SingleLine,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (integer) KeyboardType.Number else KeyboardType.Decimal,
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Done,
-        ),
+        keyboardOptions = (
+            KeyboardOptions(
+                keyboardType = if (integer) KeyboardType.Number else KeyboardType.Decimal,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            )
+            ).withNativeTextInputForDiagnostics(),
         onKeyboardAction = {
             focusManager.clearFocus(force = true)
             keyboard?.hide()

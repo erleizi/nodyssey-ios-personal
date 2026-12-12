@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -56,13 +57,13 @@ import io.github.nodyssey.ui.resources.sticker_name_label
 import io.github.nodyssey.ui.resources.sticker_rename_title
 import io.github.nodyssey.ui.resources.sticker_undo
 import io.github.plaza.designsys.component.PlazaIcons
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.editor.EmojiEntry
 import io.github.plaza.designsys.editor.EmojiGroup
 import io.github.plaza.designsys.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-
 /** `![name](url)` — what a saved or subscribed sticker inserts. The alt text cannot end the syntax early. */
 internal fun stickerMarkdown(
     name: String,
@@ -295,6 +296,7 @@ internal fun RenameStickerDialog(
                 onValueChange = { name = it.take(MAX_NAME_LENGTH) },
                 singleLine = true,
                 label = { Text(stringResource(Res.string.sticker_name_label)) },
+                keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
             )
         },
         confirmButton = {

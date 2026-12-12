@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -83,12 +84,12 @@ import io.github.plaza.designsys.component.PlazaIcons
 import io.github.plaza.designsys.component.SectionLabel
 import io.github.plaza.designsys.component.groupedRowTitleStyle
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.readableWidth
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun ThemeSettingsRoute(
     viewModel: ThemeSettingsViewModel,
@@ -535,6 +536,7 @@ private fun RenameThemeDialog(
                 onValueChange = { name = it.take(SAVED_THEME_NAME_LIMIT) },
                 singleLine = true,
                 label = { Text(stringResource(Res.string.settings_seed_name)) },
+                keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
             )
         },
         confirmButton = {

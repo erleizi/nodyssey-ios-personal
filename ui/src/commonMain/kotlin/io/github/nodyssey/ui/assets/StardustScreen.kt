@@ -118,6 +118,7 @@ import io.github.plaza.designsys.component.TonalTag
 import io.github.plaza.designsys.component.UserAvatar
 import io.github.plaza.designsys.component.digitsOnly
 import io.github.plaza.designsys.component.rememberOneHandAppBarState
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
 import io.github.plaza.designsys.theme.TABULAR_FIGURES
@@ -125,7 +126,6 @@ import io.github.plaza.designsys.theme.readableWidth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
-
 @Composable
 fun StardustRoute(
     viewModel: StardustViewModel,
@@ -584,7 +584,7 @@ private fun NumberField(
         label = { Text(label) },
         lineLimits = TextFieldLineLimits.SingleLine,
         inputTransformation = digitsOnly(StardustViewModel.MAX_FIELD_LENGTH),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Number)).withNativeTextInputForDiagnostics(),
         modifier = Modifier.fillMaxWidth(),
     )
 }

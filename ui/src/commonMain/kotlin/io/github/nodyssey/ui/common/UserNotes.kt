@@ -1,6 +1,7 @@
 package io.github.nodyssey.ui.common
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -28,9 +29,9 @@ import io.github.nodyssey.ui.resources.user_note_dialog_hint
 import io.github.nodyssey.ui.resources.user_note_dialog_title
 import io.github.nodyssey.ui.resources.user_note_save
 import io.github.plaza.designsys.component.TonalTag
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-
 /**
  * 备注 as every screen sees it: the notes themselves, and a way to open the one editor.
  *
@@ -126,6 +127,7 @@ private fun UserNoteDialog(
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
             )
         },
         confirmButton = {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -95,6 +96,7 @@ import io.github.plaza.designsys.component.InlineBanner
 import io.github.plaza.designsys.component.LayerCard
 import io.github.plaza.designsys.component.PlazaFieldDefaults
 import io.github.plaza.designsys.component.PlazaIcons
+import io.github.plaza.designsys.component.withNativeTextInputForDiagnostics
 import io.github.plaza.designsys.theme.LocalPlazaLayers
 import io.github.plaza.designsys.theme.PlazaTheme
 import io.github.plaza.designsys.theme.Spacing
@@ -102,7 +104,6 @@ import io.github.plaza.designsys.theme.paddingWithKeyboard
 import io.github.plaza.designsys.theme.readableWidth
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
-
 /**
  * 登录 · 原生表单 (h1).
  *
@@ -375,6 +376,7 @@ fun SignInScreen(
                 Modifier.fillMaxWidth().semantics {
                     contentType = ContentType.Username + ContentType.EmailAddress
                 },
+                keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
             )
 
             OutlinedSecureTextField(
@@ -390,6 +392,7 @@ fun SignInScreen(
                 colors = PlazaFieldDefaults.colors(),
                 supportingText = { PasswordSupport(state, onOpenSiteSignInPage) },
                 modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+                keyboardOptions = KeyboardOptions.Default.withNativeTextInputForDiagnostics(),
             )
 
             VerificationBlock(state.verification, turnstile, onRetryVerification)
